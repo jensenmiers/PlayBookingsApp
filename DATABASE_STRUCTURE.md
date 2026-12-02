@@ -5,7 +5,7 @@ It is intentionally not a column-by-column reference.
 
 ## Known Gaps
 
-- Last verified: 2026-11-25 (America/Los_Angeles)
+- Last verified: 2026-11-29 (America/Los_Angeles)
 - Verification sources:
   - Live table existence checks with service-role Supabase queries
   - SQL migrations in `supabase/migrations`
@@ -16,8 +16,8 @@ It is intentionally not a column-by-column reference.
 ## Automated Snapshot (Generated)
 
 <!-- AUTO-SNAPSHOT:DB:START -->
-- Generated at: 2026-11-25 (America/Los_Angeles)
-- Latest migration in repo: `20261122000100_church_request_to_book.sql` (61 total)
+- Generated at: 2026-11-29 (America/Los_Angeles)
+- Latest migration in repo: `20261125000100_protect_users_privileged_columns.sql` (62 total)
 - Distinct tables referenced in app code via `.from()`: 22
 - App tables referenced in app code: `audit_logs`, `auth_oauth_states`, `availability`, `bookings`, `drop_in_template_sync_queue`, `external_availability_blocks`, `payments`, `recurring_bookings`, `regular_template_sync_queue`, `slot_instance_pricing`, `slot_instances`, `slot_interactions`, `slot_modal_content`, `slot_templates`, `users`, `venue_admin_configs`, `venue_availability_publish_states`, `venue_calendar_integrations`, `venue_calendar_oauth_states`, `venue_calendar_tokens`, `venue_media`, `venues`
 - Live key-table check: 19/19 tables available
@@ -29,6 +29,7 @@ It is intentionally not a column-by-column reference.
 
 - `users`: application profile and capability flags (`is_renter`, `is_venue_owner`, `is_admin`).
 - RLS is used broadly; admin write paths are explicitly policy-gated.
+- A `users` trigger prevents `anon` and `authenticated` requests from setting `is_admin` or `is_venue_owner` on insert or changing them on update; privileged database roles and security-definer functions can manage these flags.
 
 ### Core Marketplace
 
