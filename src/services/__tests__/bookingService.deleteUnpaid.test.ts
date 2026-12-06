@@ -149,7 +149,7 @@ describe('BookingService - deleteUnpaidBooking', () => {
 
     await bookingService.deleteUnpaidBooking('booking-123', 'user-123')
 
-    expect(mockPaymentService.cancelSetupIntent).toHaveBeenCalledWith('booking-123', 'user-123')
+    expect(mockPaymentService.cancelSetupIntent).toHaveBeenCalledWith('booking-123')
     expect(mockBookingRepo.delete).toHaveBeenCalledWith('booking-123')
   })
 
