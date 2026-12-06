@@ -417,8 +417,6 @@ export class PaymentService {
     bookingId: string,
     initiatorId: string
   ): Promise<CapturePaymentResult> {
-    const supabase = await createClient()
-
     // Find the payment with setup intent
     const payment = await this.paymentRepo.findByBookingId(bookingId)
     if (!payment) {
@@ -527,7 +525,7 @@ export class PaymentService {
   /**
    * Cancel an authorized payment (release the card hold)
    */
-  async cancelSetupIntent(bookingId: string, userId: string): Promise<void> {
+  async cancelSetupIntent(bookingId: string): Promise<void> {
     const payment = await this.paymentRepo.findByBookingId(bookingId)
     if (!payment) {
       return // No payment to cancel
@@ -614,11 +612,7 @@ export class PaymentService {
   /**
    * Process refund for a booking
    */
-  async processRefund(
-    bookingId: string,
-    initiatorId: string,
-    isOwnerInitiated: boolean
-  ): Promise<RefundResult | null> {
+  async processRefund(bookingId: string): Promise<RefundResult | null> {
     const payment = await this.paymentRepo.findByBookingId(bookingId)
 
     // No payment to refund

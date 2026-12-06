@@ -602,7 +602,7 @@ describe('PaymentService - SetupIntent Flow', () => {
       mockPaymentRepo.update = jest.fn().mockResolvedValue({ ...payment, status: 'failed' })
       ;(stripe.setupIntents.cancel as jest.Mock).mockResolvedValue({})
 
-      await paymentService.cancelSetupIntent('booking-123', 'user-123')
+      await paymentService.cancelSetupIntent('booking-123')
 
       expect(stripe.setupIntents.cancel).toHaveBeenCalledWith('seti_123')
     })
@@ -617,7 +617,7 @@ describe('PaymentService - SetupIntent Flow', () => {
       mockPaymentRepo.update = jest.fn().mockResolvedValue({ ...payment, status: 'failed' })
       ;(stripe.setupIntents.cancel as jest.Mock).mockResolvedValue({})
 
-      await paymentService.cancelSetupIntent('booking-123', 'user-123')
+      await paymentService.cancelSetupIntent('booking-123')
 
       expect(mockPaymentRepo.update).toHaveBeenCalledWith('payment-123', {
         status: 'failed',
@@ -628,7 +628,7 @@ describe('PaymentService - SetupIntent Flow', () => {
       mockPaymentRepo.findByBookingId = jest.fn().mockResolvedValue(null)
 
       // Should not throw
-      await expect(paymentService.cancelSetupIntent('booking-123', 'user-123'))
+      await expect(paymentService.cancelSetupIntent('booking-123'))
         .resolves.toBeUndefined()
 
       expect(stripe.setupIntents.cancel).not.toHaveBeenCalled()
@@ -638,7 +638,7 @@ describe('PaymentService - SetupIntent Flow', () => {
       const payment = createPayment({ status: 'paid' })
       mockPaymentRepo.findByBookingId = jest.fn().mockResolvedValue(payment)
 
-      await expect(paymentService.cancelSetupIntent('booking-123', 'user-123'))
+      await expect(paymentService.cancelSetupIntent('booking-123'))
         .resolves.toBeUndefined()
 
       expect(stripe.setupIntents.cancel).not.toHaveBeenCalled()
@@ -655,7 +655,7 @@ describe('PaymentService - SetupIntent Flow', () => {
       ;(stripe.setupIntents.cancel as jest.Mock).mockRejectedValue(new Error('Already cancelled'))
 
       // Should not throw, should continue with cleanup
-      await expect(paymentService.cancelSetupIntent('booking-123', 'user-123'))
+      await expect(paymentService.cancelSetupIntent('booking-123'))
         .resolves.toBeUndefined()
 
       // Should still update payment status

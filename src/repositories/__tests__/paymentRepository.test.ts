@@ -14,9 +14,6 @@ jest.mock('@/lib/supabase/server', () => ({
 
 describe('PaymentRepository', () => {
   let paymentRepo: PaymentRepository
-  let mockSupabaseClient: {
-    from: jest.Mock
-  }
 
   // Test data factory
   const createPayment = (overrides: Partial<Payment> = {}): Payment => ({
@@ -37,11 +34,6 @@ describe('PaymentRepository', () => {
   beforeEach(() => {
     jest.clearAllMocks()
     paymentRepo = new PaymentRepository()
-
-    // Setup mock chain
-    mockSupabaseClient = {
-      from: jest.fn().mockReturnThis(),
-    }
   })
 
   describe('findByStripeSetupIntentId', () => {

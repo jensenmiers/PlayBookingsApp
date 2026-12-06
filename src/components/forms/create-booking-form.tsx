@@ -287,18 +287,6 @@ export function CreateBookingForm({
     onOpenChange?.(false)
   }
 
-  const handlePaymentCancel = () => {
-    // Delete the unpaid booking
-    if (pendingBookingId) {
-      deleteBooking(pendingBookingId)
-    }
-    setCurrentStep('form')
-    setClientSecret(null)
-    setPendingBookingId(null)
-    setPendingBookingAmount(0)
-    setIsSetupIntent(false)
-  }
-
   const handleBackToForm = () => {
     // Delete the unpaid booking and go back to form
     if (pendingBookingId) {
@@ -371,7 +359,6 @@ export function CreateBookingForm({
                 isSetupIntent={isSetupIntent}
                 amount={pendingBookingAmount}
                 onSuccess={handlePaymentSuccess}
-                onCancel={handlePaymentCancel}
                 onBack={handleBackToForm}
               />
             </Elements>
@@ -714,13 +701,11 @@ function WizardPaymentForm({
   isSetupIntent,
   amount,
   onSuccess,
-  onCancel,
   onBack,
 }: {
   isSetupIntent: boolean
   amount: number
   onSuccess: () => void
-  onCancel: () => void
   onBack: () => void
 }) {
   const stripe = useStripe()

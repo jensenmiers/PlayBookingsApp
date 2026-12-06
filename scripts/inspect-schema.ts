@@ -35,7 +35,7 @@ async function main() {
     await inspectDatabaseSchema()
     console.log('\n✅ Schema inspection complete!')
   } catch (error) {
-    console.error('\n❌ Schema inspection failed!')
+    console.error('\n❌ Schema inspection failed!', error)
     process.exit(1)
   }
 }

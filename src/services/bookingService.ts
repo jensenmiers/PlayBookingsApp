@@ -474,7 +474,7 @@ export class BookingService {
     const shouldRefund = isOwnerInitiated || cancellationInfo.eligibleForRefund
     
     if (shouldRefund) {
-      const refund = await this.paymentService.processRefund(bookingId, userId, isOwnerInitiated)
+      const refund = await this.paymentService.processRefund(bookingId)
       if (refund) {
         refundResult = { refundId: refund.refundId, amount: refund.amount }
       }
@@ -517,7 +517,7 @@ export class BookingService {
 
     // Cancel any authorized payment (release card hold)
     if (payment?.status === 'authorized') {
-      await this.paymentService.cancelSetupIntent(bookingId, userId)
+      await this.paymentService.cancelSetupIntent(bookingId)
     }
 
     // Log audit before deletion
