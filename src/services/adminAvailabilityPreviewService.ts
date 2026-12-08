@@ -1,5 +1,5 @@
 import { createAdminClient } from '@/lib/supabase/admin'
-import { getDateStringInTimeZone, addDaysToDateString } from '@/utils/dateHelpers'
+import { getDateStringInTimeZone, addDaysToDateString, zonedDateTimeToDate } from '@/utils/dateHelpers'
 import {
   PLATFORM_TIME_ZONE,
   isSlotAllowedByVenueConfig,
@@ -166,44 +166,6 @@ function mergeAdjacentWindows(windows: PreviewWindow[]): AdminVenueAvailabilityP
     start_time: window.start_time,
     end_time: window.end_time,
   }))
-}
-
-function getTimeZoneOffsetMs(timeZone: string, date: Date): number {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-  }).formatToParts(date)
-
-  const get = (type: string) => Number(parts.find((part) => part.type === type)?.value || '0')
-  const asUtc = Date.UTC(
-    get('year'),
-    get('month') - 1,
-    get('day'),
-    get('hour'),
-    get('minute'),
-    get('second')
-  )
-
-  return asUtc - date.getTime()
-}
-
-function zonedDateTimeToDate(dateValue: string, timeValue: string, timeZone: string): Date {
-  const [year, month, day] = dateValue.split('-').map(Number)
-  const [hours, minutes, seconds] = normalizeTime(timeValue).split(':').map(Number)
-
-  let utcMs = Date.UTC(year, month - 1, day, hours, minutes, seconds)
-  for (let index = 0; index < 2; index += 1) {
-    const offset = getTimeZoneOffsetMs(timeZone, new Date(utcMs))
-    utcMs = Date.UTC(year, month - 1, day, hours, minutes, seconds) - offset
-  }
-
-  return new Date(utcMs)
 }
 
 function getTimePartsInTimeZone(date: Date, timeZone: string): { hours: number; minutes: number } {

@@ -1,4 +1,5 @@
 import type { OperatingHourWindow, Venue, VenueAdminConfig } from '@/types'
+import { zonedDateTimeToDate } from '@/utils/dateHelpers'
 
 export interface VenueConfigCompleteness {
   score: number
@@ -12,49 +13,6 @@ export interface BookingPolicyViolation {
 
 export const DEFAULT_REVIEW_CADENCE_DAYS = 30
 export const PLATFORM_TIME_ZONE = 'America/Los_Angeles'
-
-function parseDateString(value: string): { year: number; month: number; day: number } {
-  const [year, month, day] = value.split('-').map(Number)
-  return { year, month, day }
-}
-
-function getTimeZoneOffsetMs(timeZone: string, date: Date): number {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-  }).formatToParts(date)
-
-  const get = (type: string) => Number(parts.find((part) => part.type === type)?.value || '0')
-  const asUtc = Date.UTC(
-    get('year'),
-    get('month') - 1,
-    get('day'),
-    get('hour'),
-    get('minute'),
-    get('second')
-  )
-
-  return asUtc - date.getTime()
-}
-
-function zonedDateTimeToDate(dateValue: string, timeValue: string, timeZone: string): Date {
-  const { year, month, day } = parseDateString(dateValue)
-  const [hours, minutes, seconds] = normalizeTime(timeValue).split(':').map(Number)
-
-  let utcMs = Date.UTC(year, month - 1, day, hours, minutes, seconds)
-  for (let index = 0; index < 2; index += 1) {
-    const offset = getTimeZoneOffsetMs(timeZone, new Date(utcMs))
-    utcMs = Date.UTC(year, month - 1, day, hours, minutes, seconds) - offset
-  }
-
-  return new Date(utcMs)
-}
 
 function normalizeTime(value: string): string {
   if (!value) return value
