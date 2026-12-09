@@ -10,11 +10,6 @@ export interface AvailabilityWindow extends ComputedAvailabilitySlot {
 export const CALENDAR_START_MINUTES = 7 * 60
 export const CALENDAR_END_MINUTES = 22 * 60
 
-export function timeToMinutes(time: string): number {
-  const [hours, minutes, seconds = 0] = time.split(':').map(Number)
-  return hours * 60 + minutes + seconds / 60
-}
-
 export function getRequiredNoticeHours(policy?: Partial<VenuePlanningPolicy> | null): number {
   return Math.max(0, policy?.min_advance_booking_days || 0) * 24
     + Math.max(0, policy?.min_advance_lead_time_hours || 0)
