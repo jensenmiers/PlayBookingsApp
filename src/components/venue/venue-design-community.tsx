@@ -18,18 +18,13 @@ import { Button } from '@/components/ui/button'
 import { SlotBookingConfirmation } from '@/components/booking/slot-booking-confirmation'
 import { GoogleMapsLink } from './shared'
 import { useVenueAvailabilityRange, ComputedAvailabilitySlot } from '@/hooks/useVenues'
-import { formatTime } from '@/utils/dateHelpers'
+import { formatTime, parseLocalDate } from '@/utils/dateHelpers'
 import { getBookingModeDisplay } from '@/lib/booking-mode'
 import { useSlotBookingAuthResume } from '@/lib/auth/useAuthResume'
 import type { Venue } from '@/types'
 
 interface VenueDesignCommunityProps {
   venue: Venue
-}
-
-function parseLocalDate(dateStr: string): Date {
-  const [year, month, day] = dateStr.split('-').map(Number)
-  return new Date(year, month - 1, day)
 }
 
 export function VenueDesignCommunity({ venue }: VenueDesignCommunityProps) {

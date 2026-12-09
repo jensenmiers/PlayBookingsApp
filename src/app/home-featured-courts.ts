@@ -5,6 +5,7 @@ import { deriveVenuePhotos } from '@/lib/venueMedia'
 import { formatCompactNextAvailable } from '@/lib/nextAvailableDisplay'
 import { formatDiscoveryPrice, isOpenGymDiscovery } from '@/lib/discoveryPresentation'
 import { formatVenueCardPriceLine } from '@/lib/venueAccess'
+import { parseLocalDate } from '@/utils/dateHelpers'
 
 export interface FeaturedCourt {
   id: string
@@ -21,11 +22,6 @@ export interface FeaturedCourt {
 interface BuildFeaturedCourtsOptions {
   preferredVenueNames?: string[]
   fallbackAvailabilityLabel?: string
-}
-
-function parseLocalDate(dateStr: string): Date {
-  const [year, month, day] = dateStr.split('-').map(Number)
-  return new Date(year, month - 1, day)
 }
 
 function getSortTimestamp(dateStr: string, timeStr: string): number {

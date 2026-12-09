@@ -18,7 +18,7 @@ import { BookingModeChip, GoogleMapsLink, VenuePhotoPillButton } from './shared'
 import { VenueFaqSection } from './variants/venue-faq-section'
 import { VenueGallerySection } from './variants/venue-gallery-section'
 import { useVenueAvailabilityRange, ComputedAvailabilitySlot } from '@/hooks/useVenues'
-import { formatTime, getDateStringInTimeZone, addDaysToDateString } from '@/utils/dateHelpers'
+import { formatTime, getDateStringInTimeZone, addDaysToDateString, parseLocalDate } from '@/utils/dateHelpers'
 import { getBookingModeDisplay, resolveVenueBookingMode } from '@/lib/booking-mode'
 import { getCurrentRelativeUrl, peekAuthResumeStateForReturnTo } from '@/lib/auth/authResume'
 import { useSlotBookingAuthResume } from '@/lib/auth/useAuthResume'
@@ -36,11 +36,6 @@ interface VenueDesignEditorialProps {
 
 const LOS_ANGELES_TIME_ZONE = 'America/Los_Angeles'
 const CALENDAR_DAYS = 7
-
-function parseLocalDate(dateStr: string): Date {
-  const [year, month, day] = dateStr.split('-').map(Number)
-  return new Date(year, month - 1, day)
-}
 
 function formatCurrencyFromCents(amountCents: number, currency: string): string {
   return new Intl.NumberFormat('en-US', {

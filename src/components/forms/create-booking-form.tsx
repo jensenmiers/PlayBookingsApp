@@ -11,14 +11,6 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { format } from 'date-fns'
 
 /**
- * Parse a date string (YYYY-MM-DD) as local midnight to avoid UTC timezone issues
- */
-function parseLocalDate(dateStr: string): Date {
-  const [year, month, day] = dateStr.split('-').map(Number)
-  return new Date(year, month - 1, day) // month is 0-indexed
-}
-
-/**
  * Normalize a Date to local midnight to avoid timezone issues when formatting
  */
 function normalizeToLocalMidnight(d: Date): Date {
@@ -26,7 +18,7 @@ function normalizeToLocalMidnight(d: Date): Date {
 }
 import { createBookingSchema, type CreateBookingInput } from '@/lib/validations/booking'
 import { BOOKING_APPROVAL_COPY } from '@/lib/booking-mode'
-import { formatTime } from '@/utils/dateHelpers'
+import { formatTime, parseLocalDate } from '@/utils/dateHelpers'
 import { useCreateBooking, useCheckConflicts } from '@/hooks/useBookings'
 import { useCreatePaymentIntent, useCreateSetupIntent, useDeleteUnpaidBooking } from '@/hooks/usePaymentIntent'
 import { useVenues, useVenue } from '@/hooks/useVenues'

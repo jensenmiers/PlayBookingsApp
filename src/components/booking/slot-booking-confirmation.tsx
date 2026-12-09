@@ -11,7 +11,7 @@ import { format } from 'date-fns'
 import { BookingPaymentFlow } from './booking-payment-flow'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
-import { formatTime } from '@/utils/dateHelpers'
+import { formatTime, parseLocalDate } from '@/utils/dateHelpers'
 import type { SlotActionType, SlotModalContent, Venue } from '@/types'
 
 interface SlotBookingConfirmationProps {
@@ -25,11 +25,6 @@ interface SlotBookingConfirmationProps {
   slotInstanceId?: string | null
   slotModalContent?: SlotModalContent | null
   onSuccess?: (bookingId: string) => void
-}
-
-function parseLocalDate(dateStr: string): Date {
-  const [year, month, day] = dateStr.split('-').map(Number)
-  return new Date(year, month - 1, day)
 }
 
 function InfoOnlySlotDialog({
