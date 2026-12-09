@@ -169,6 +169,15 @@ export function getNextTopOfHour(): Date {
 }
 
 /**
+ * Normalize HH:MM to HH:MM:SS; HH:MM:SS and any other value are returned unchanged
+ */
+export function normalizeTime(value: string): string {
+  if (/^\d{2}:\d{2}:\d{2}$/.test(value)) return value
+  if (/^\d{2}:\d{2}$/.test(value)) return `${value}:00`
+  return value
+}
+
+/**
  * Format time string to Date for comparison
  * Uses local date parsing to avoid UTC timezone shift issues
  */
