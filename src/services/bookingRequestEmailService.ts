@@ -5,6 +5,7 @@ import {
   formatBookingTimeRange,
 } from '@/emails/booking-confirmation-email'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { calculateDuration } from '@/utils/dateHelpers'
 import {
   BookingConfirmationEmailDataError,
   BookingConfirmationEmailDeliveryError,
@@ -118,14 +119,6 @@ function formatShortDate(date: string): string {
   }).format(toUtcNoon(date))
 }
 
-function requestHours(record: BookingRequestEmailRecord): number {
-  const toMinutes = (time: string) => {
-    const [hours, minutes] = time.split(':').map(Number)
-    return hours * 60 + minutes
-  }
-  return (toMinutes(record.endTime) - toMinutes(record.startTime)) / 60
-}
-
 function summaryLines(record: BookingRequestEmailRecord): string[] {
   return [
     `Venue: ${record.venueName}`,
@@ -156,7 +149,7 @@ export class BookingRequestEmailService {
 
     if (this.config.bcc.length > 0 || this.config.overrideTo) {
       const who = record.renterName || record.renterEmail
-      const hours = requestHours(record)
+      const hours = calculateDuration(record.startTime, record.endTime)
       const hourlyRate = hours > 0 ? record.totalAmount / hours : record.totalAmount
       const adminText = [
         'NEW COURT REQUEST: ACTION NEEDED',

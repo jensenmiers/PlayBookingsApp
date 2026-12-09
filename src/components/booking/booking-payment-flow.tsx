@@ -28,7 +28,7 @@ import { useCreatePaymentIntent, useCreateSetupIntent, useDeleteUnpaidBooking } 
 import { useCurrentUser } from '@/hooks/useCurrentUser'
 import { useAuthModal } from '@/contexts/AuthModalContext'
 import { useToast } from '@/components/ui/use-toast'
-import { formatTime, parseLocalDate } from '@/utils/dateHelpers'
+import { calculateDuration, formatTime, parseLocalDate } from '@/utils/dateHelpers'
 import { BOOKING_APPROVAL_COPY } from '@/lib/booking-mode'
 import {
   getStripeElementsAppearance,
@@ -53,17 +53,6 @@ export interface BookingPaymentFlowProps {
 }
 
 type FlowStep = 'details' | 'payment' | 'success'
-
-/**
- * Calculate duration in hours between two time strings (HH:MM:SS)
- */
-function calculateDurationHours(startTime: string, endTime: string): number {
-  const [startH, startM] = startTime.split(':').map(Number)
-  const [endH, endM] = endTime.split(':').map(Number)
-  const startMinutes = startH * 60 + startM
-  const endMinutes = endH * 60 + endM
-  return (endMinutes - startMinutes) / 60
-}
 
 /**
  * Stripe Payment Form Component
@@ -411,7 +400,7 @@ export function BookingPaymentFlow({
   const { toast } = useToast()
 
   const displayDate = format(parseLocalDate(date), 'EEEE, MMMM d, yyyy')
-  const durationHours = calculateDurationHours(startTime, endTime)
+  const durationHours = calculateDuration(startTime, endTime)
   const estimatedTotal = venue.hourly_rate * durationHours
 
   // Determine if this venue requires immediate payment or deferred (setup intent)
