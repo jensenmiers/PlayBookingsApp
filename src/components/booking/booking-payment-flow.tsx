@@ -28,7 +28,7 @@ import { useCreatePaymentIntent, useCreateSetupIntent, useDeleteUnpaidBooking } 
 import { useCurrentUser } from '@/hooks/useCurrentUser'
 import { useAuthModal } from '@/contexts/AuthModalContext'
 import { useToast } from '@/components/ui/use-toast'
-import { formatTime } from '@/utils/dateHelpers'
+import { formatTime, parseLocalDate } from '@/utils/dateHelpers'
 import { BOOKING_APPROVAL_COPY } from '@/lib/booking-mode'
 import {
   getStripeElementsAppearance,
@@ -53,14 +53,6 @@ export interface BookingPaymentFlowProps {
 }
 
 type FlowStep = 'details' | 'payment' | 'success'
-
-/**
- * Parse a date string (YYYY-MM-DD) as local midnight to avoid UTC timezone issues
- */
-function parseLocalDate(dateStr: string): Date {
-  const [year, month, day] = dateStr.split('-').map(Number)
-  return new Date(year, month - 1, day)
-}
 
 /**
  * Calculate duration in hours between two time strings (HH:MM:SS)

@@ -6,7 +6,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faCreditCard } from '@fortawesome/free-solid-svg-icons'
 import { format, isToday, isTomorrow, isThisWeek } from 'date-fns'
 import { Button } from '@/components/ui/button'
-import { formatTime } from '@/utils/dateHelpers'
+import { formatTime, parseLocalDate } from '@/utils/dateHelpers'
 import { getTicketState } from './ticket/ticket-utils'
 import { cn } from '@/lib/utils'
 import type { BookingWithVenue } from '@/types'
@@ -15,11 +15,6 @@ import { deriveVenuePhotos } from '@/lib/venueMedia'
 interface BookingCardProps {
   booking: BookingWithVenue
   onPayClick: (booking: BookingWithVenue) => void
-}
-
-function parseLocalDate(dateStr: string): Date {
-  const [year, month, day] = dateStr.split('-').map(Number)
-  return new Date(year, month - 1, day)
 }
 
 function getRelativeDate(dateStr: string): string {

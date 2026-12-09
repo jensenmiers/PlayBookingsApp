@@ -7,7 +7,7 @@ import { BUSINESS_RULES } from '@/types'
 /**
  * Parse a date string (YYYY-MM-DD) as local midnight, avoiding UTC parsing issues
  */
-function parseLocalDate(dateStr: string): Date {
+export function parseLocalDate(dateStr: string): Date {
   const [year, month, day] = dateStr.split('-').map(Number)
   return new Date(year, month - 1, day) // month is 0-indexed
 }

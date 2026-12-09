@@ -3,7 +3,7 @@
 import { format } from 'date-fns'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faRepeat } from '@fortawesome/free-solid-svg-icons'
-import { formatTime, calculateDuration } from '@/utils/dateHelpers'
+import { formatTime, calculateDuration, parseLocalDate } from '@/utils/dateHelpers'
 import type { RecurringType } from '@/types'
 
 interface TicketDatetimeProps {
@@ -12,11 +12,6 @@ interface TicketDatetimeProps {
   endTime: string
   recurringType: RecurringType
   recurringEndDate?: string
-}
-
-function parseLocalDate(dateStr: string): Date {
-  const [year, month, day] = dateStr.split('-').map(Number)
-  return new Date(year, month - 1, day)
 }
 
 export function TicketDatetime({ date, startTime, endTime, recurringType, recurringEndDate }: TicketDatetimeProps) {

@@ -33,7 +33,7 @@ import {
   type VenueAccessFilter,
 } from '@/lib/venueAccess'
 import { slugify } from '@/lib/utils'
-import { addDaysToDateString, getDateStringInTimeZone } from '@/utils/dateHelpers'
+import { addDaysToDateString, getDateStringInTimeZone, parseLocalDate } from '@/utils/dateHelpers'
 import { formatDiscoveryPrice, isOpenGymDiscovery } from '@/lib/discoveryPresentation'
 
 type ViewMode = 'map' | 'list'
@@ -43,11 +43,6 @@ const RESULTS_PAGE_SIZE = 12
 
 function isRequestToBookVenue(venue: MapVenue): boolean {
   return resolveVenueBookingMode({ booking_mode: venue.bookingMode, instant_booking: venue.instantBooking }) === 'request_to_book'
-}
-
-function parseLocalDate(dateStr: string): Date {
-  const [year, month, day] = dateStr.split('-').map(Number)
-  return new Date(year, month - 1, day)
 }
 
 /**

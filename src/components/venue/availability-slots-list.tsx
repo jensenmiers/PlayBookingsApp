@@ -2,18 +2,10 @@
 
 import { useCallback, useState } from 'react'
 import { format } from 'date-fns'
-
-/**
- * Parse a date string (YYYY-MM-DD) as local midnight to avoid UTC timezone issues
- */
-function parseLocalDate(dateStr: string): Date {
-  const [year, month, day] = dateStr.split('-').map(Number)
-  return new Date(year, month - 1, day) // month is 0-indexed
-}
 import { Button } from '@/components/ui/button'
 import { SlotBookingConfirmation } from '@/components/booking/slot-booking-confirmation'
 import { useVenueAvailabilityRange, ComputedAvailabilitySlot } from '@/hooks/useVenues'
-import { formatTime } from '@/utils/dateHelpers'
+import { formatTime, parseLocalDate } from '@/utils/dateHelpers'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faClock, faCalendarDays, faSpinner } from '@fortawesome/free-solid-svg-icons'
 import { useSlotBookingAuthResume } from '@/lib/auth/useAuthResume'
