@@ -1,6 +1,7 @@
 /* Email clients require a plain img element rather than Next.js Image markup. */
 /* eslint-disable @next/next/no-img-element */
 import type { ReactElement } from 'react'
+import { formatCurrency } from '@/utils/currency'
 
 export interface BookingConfirmationEmailProps {
   bookingId: string
@@ -75,17 +76,10 @@ export function formatBookingTimeRange(startTime: string, endTime: string): stri
   return `${formatClockTime(startTime)}–${formatClockTime(endTime)} PT`
 }
 
-export function formatBookingAmount(amount: number): string {
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-  }).format(amount)
-}
-
 export function BookingConfirmationEmail(props: BookingConfirmationEmailProps) {
   const formattedDate = formatBookingDate(props.date)
   const formattedTime = formatBookingTimeRange(props.startTime, props.endTime)
-  const formattedAmount = formatBookingAmount(props.totalAmount)
+  const formattedAmount = formatCurrency(props.totalAmount)
 
   return (
     <html lang="en">
@@ -222,7 +216,7 @@ export function buildBookingConfirmationEmail(
 ): BuiltBookingConfirmationEmail {
   const formattedDate = formatBookingDate(props.date)
   const formattedTime = formatBookingTimeRange(props.startTime, props.endTime)
-  const formattedAmount = formatBookingAmount(props.totalAmount)
+  const formattedAmount = formatCurrency(props.totalAmount)
   const subject = `Booking confirmed: ${props.venueName} — ${formattedDate}`
   const react = <BookingConfirmationEmail {...props} />
   const text = [

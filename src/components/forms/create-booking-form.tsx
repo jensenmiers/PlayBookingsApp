@@ -53,6 +53,7 @@ import {
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faCalendarDays, faSpinner } from '@fortawesome/free-solid-svg-icons'
 import { useAuthModal } from '@/contexts/AuthModalContext'
+import { formatCurrency } from '@/utils/currency'
 
 interface CreateBookingFormProps {
   venueId?: string
@@ -327,7 +328,7 @@ export function CreateBookingForm({
                 <p className="text-base sm:text-lg font-medium text-secondary-50">{venue.name}</p>
                 <span className="text-muted-foreground sm:hidden">·</span>
                 <p className="text-lg sm:text-2xl font-bold text-primary sm:mt-s">
-                  ${pendingBookingAmount.toFixed(2)}
+                  {formatCurrency(pendingBookingAmount)}
                 </p>
               </div>
               {isSetupIntent && (
@@ -794,7 +795,7 @@ function WizardPaymentForm({
           ) : isSetupIntent ? (
             'Authorize Card'
           ) : (
-            `Pay $${amount.toFixed(2)}`
+            `Pay ${formatCurrency(amount)}`
           )}
         </Button>
       </DialogFooter>

@@ -21,6 +21,7 @@ import {
   getStripeElementsAppearance,
   getStripeElementsFonts,
 } from '@/lib/stripeAppearance'
+import { formatCurrency } from '@/utils/currency'
 
 const stripePromise = loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!)
 
@@ -85,7 +86,7 @@ function PaymentForm({
         <p className="text-sm text-muted-foreground">Booking at</p>
         <p className="text-lg font-medium text-secondary-50">{venueName}</p>
         <p className="text-2xl font-bold text-primary mt-2">
-          ${amount.toFixed(2)}
+          {formatCurrency(amount)}
         </p>
       </div>
 
@@ -116,7 +117,7 @@ function PaymentForm({
           disabled={!stripe || !elements || isProcessing}
           className="flex-1"
         >
-          {isProcessing ? 'Processing...' : `Pay $${amount.toFixed(2)}`}
+          {isProcessing ? 'Processing...' : `Pay ${formatCurrency(amount)}`}
         </Button>
       </DialogFooter>
     </form>
