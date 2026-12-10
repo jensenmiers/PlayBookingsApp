@@ -185,6 +185,50 @@ describe('BookingService.checkConflicts - slot instance gating', () => {
     )
   })
 
+  it('reads slot times in Los Angeles time, not the server timezone, when checking external blocks', async () => {
+    // 17:15 UTC is 09:15 in Los Angeles, hours before the 17:00 LA slot.
+    // Fails on the old host-local check when the server runs in UTC: `TZ=UTC npx jest <this file>`.
+    ;(createClient as jest.Mock).mockResolvedValue({
+      from: jest.fn((table: string) => {
+        if (table === 'venues') {
+          return createSupabaseQuery({ data: { instant_booking: true }, error: null })
+        }
+        if (table === 'slot_instances') {
+          return createSupabaseQuery({
+            data: [{ id: 'slot-1', action_type: 'instant_book' }],
+            error: null,
+          })
+        }
+        if (table === 'external_availability_blocks') {
+          return createSupabaseQuery({
+            data: [
+              {
+                id: 'block-1',
+                venue_id: 'venue-1',
+                source: 'google_calendar',
+                source_event_id: 'evt-1',
+                start_at: '2026-03-01T17:15:00.000Z',
+                end_at: '2026-03-01T18:15:00.000Z',
+                status: 'active',
+              },
+            ],
+            error: null,
+          })
+        }
+        throw new Error(`Unexpected table query: ${table}`)
+      }),
+    })
+
+    const result = await bookingService.checkConflicts(
+      'venue-1',
+      '2026-03-01',
+      '17:00:00',
+      '18:00:00'
+    )
+
+    expect(result).toEqual({ hasConflict: false })
+  })
+
   it('does not block request-to-book requests on existing bookings or slot availability', async () => {
     mockBookingRepo.findConflictingBookings = jest.fn().mockResolvedValue([
       { id: 'booking-1' },
