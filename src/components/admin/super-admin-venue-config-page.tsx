@@ -640,6 +640,7 @@ function splitBookingsByTime(bookings: AdminVenueBookingFeedItem[]): {
 function formatBookingTimelineDate(booking: AdminVenueBookingFeedItem): string {
   const startDateTime = timeStringToDate(booking.date, booking.start_time)
   const dateLabel = startDateTime.toLocaleDateString('en-US', {
+    timeZone: PLATFORM_TIME_ZONE,
     weekday: 'short',
     month: 'short',
     day: 'numeric',

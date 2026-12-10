@@ -1107,6 +1107,29 @@ describe('SuperAdminVenueConfigPage', () => {
     expect(screen.getByText('Completed')).toBeInTheDocument()
   })
 
+  it('labels timeline rows with the Los Angeles booking date in any browser timezone', async () => {
+    // 17:00 LA on Jan 2 is already Jan 3 in UTC and further east.
+    // Fails on a host-timezone date label: `TZ=UTC npx jest <this file>`.
+    mockUseAdminVenueBookings.mockReturnValue({
+      loading: false,
+      error: null,
+      refetch: mockBookingsRefetch,
+      approveInsurance: mockApproveInsurance,
+      data: buildMockVenueBookings(),
+    } as any)
+
+    render(<SuperAdminVenueConfigPage />)
+
+    const bookingsTab = await screen.findByRole('tab', { name: /bookings/i })
+    fireEvent.mouseDown(bookingsTab, { button: 0, ctrlKey: false })
+    await screen.findByRole('heading', { name: /Venue Bookings Timeline/i, level: 2 })
+
+    const row = screen
+      .getByTestId('venue-bookings-timeline')
+      .querySelector('[data-booking-id="booking-pending-payment"]')
+    expect(row?.textContent).toContain('Jan 2, 2099')
+  })
+
   it('renders timeline rows without row links and shows insurance approval action only when applicable', async () => {
     mockUseAdminVenueBookings.mockReturnValue({
       loading: false,

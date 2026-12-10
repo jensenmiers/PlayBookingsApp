@@ -93,7 +93,7 @@ describe('BookingService.createBooking - venue policy enforcement', () => {
   beforeEach(() => {
     jest.clearAllMocks()
     jest.useFakeTimers()
-    jest.setSystemTime(new Date(2026, 1, 25, 10, 0, 0))
+    jest.setSystemTime(new Date('2026-02-25T10:00:00-08:00'))
 
     ;(createClient as jest.Mock).mockResolvedValue(makeSupabase({}))
 
@@ -177,7 +177,7 @@ describe('BookingService.createBooking - venue policy enforcement', () => {
   })
 
   it('rejects bookings that violate min_advance_booking_days', async () => {
-    jest.setSystemTime(new Date(2026, 1, 25, 16, 30, 0))
+    jest.setSystemTime(new Date('2026-02-25T16:30:00-08:00'))
     ;(createClient as jest.Mock).mockResolvedValue(
       makeSupabase({
         adminConfig: {
