@@ -15,6 +15,7 @@ import { handleApiError } from '@/utils/errorHandling'
 import type { ApiResponse } from '@/types/api'
 import type { Booking } from '@/types'
 import { createClient } from '@/lib/supabase/server'
+import { formatCurrency } from '@/utils/currency'
 
 interface RouteContext {
   params: Promise<{ id: string }>
@@ -100,7 +101,7 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
       success: true,
       data: result.booking,
       message: result.refundIssued 
-        ? `Booking cancelled successfully. Refund of $${result.refundAmount?.toFixed(2)} issued.`
+        ? `Booking cancelled successfully. Refund of ${formatCurrency(result.refundAmount ?? 0)} issued.`
         : 'Booking cancelled successfully',
     }
 

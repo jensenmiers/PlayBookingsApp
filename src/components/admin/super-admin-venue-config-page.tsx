@@ -28,6 +28,7 @@ import type {
 import { formatTime, normalizeTime, timeStringToDate } from '@/utils/dateHelpers'
 import { cn } from '@/lib/utils'
 import { resolveVenueBookingMode } from '@/lib/booking-mode'
+import { formatCurrency } from '@/utils/currency'
 
 const DAY_OPTIONS = [
   { label: 'Sunday', value: 0 },
@@ -2408,7 +2409,7 @@ export function SuperAdminVenueConfigPage() {
                                 ) : null}
                               </div>
                               <div className="flex flex-col items-end gap-xs">
-                                <span className="text-xs font-semibold text-secondary-50">${booking.total_amount.toFixed(2)}</span>
+                                <span className="text-xs font-semibold text-secondary-50">{formatCurrency(booking.total_amount)}</span>
                                 <span
                                   className={cn(
                                     'inline-flex items-center rounded-full border px-s py-xxs text-[11px] font-medium',
@@ -2451,7 +2452,7 @@ export function SuperAdminVenueConfigPage() {
                                 <BookingRequestDetails booking={booking} />
                               </div>
                               <div className="flex flex-col items-end gap-xs">
-                                <span className="text-xs font-semibold text-secondary-50">${booking.total_amount.toFixed(2)}</span>
+                                <span className="text-xs font-semibold text-secondary-50">{formatCurrency(booking.total_amount)}</span>
                                 <span
                                   className={cn(
                                     'inline-flex items-center rounded-full border px-s py-xxs text-[11px] font-medium',

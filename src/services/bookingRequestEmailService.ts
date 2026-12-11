@@ -1,9 +1,9 @@
 import type { CreateEmailOptions } from 'resend'
 import {
-  formatBookingAmount,
   formatBookingDate,
   formatBookingTimeRange,
 } from '@/emails/booking-confirmation-email'
+import { formatCurrency } from '@/utils/currency'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { calculateDuration } from '@/utils/dateHelpers'
 import {
@@ -125,7 +125,7 @@ function summaryLines(record: BookingRequestEmailRecord): string[] {
     `Date: ${formatBookingDate(record.date)}`,
     `Time: ${formatBookingTimeRange(record.startTime, record.endTime)}`,
     `Planning: ${record.activity || 'Not given'}`,
-    `Estimated total: ${formatBookingAmount(record.totalAmount)} (no payment taken)`,
+    `Estimated total: ${formatCurrency(record.totalAmount)} (no payment taken)`,
   ]
 }
 
@@ -162,7 +162,7 @@ export class BookingRequestEmailService {
         `Time:      ${time} (${hours} ${hours === 1 ? 'hour' : 'hours'})`,
         `Planning:  ${record.activity || 'Not given'}`,
         `Message:   ${record.notes || 'None'}`,
-        `Estimate:  ${formatBookingAmount(record.totalAmount)} at ${formatBookingAmount(hourlyRate)}/hr. No payment taken.`,
+        `Estimate:  ${formatCurrency(record.totalAmount)} at ${formatCurrency(hourlyRate)}/hr. No payment taken.`,
         '',
         "WHO'S ASKING",
         `Name:   ${record.renterName || 'Not given'}`,

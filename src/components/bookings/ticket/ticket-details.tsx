@@ -3,6 +3,7 @@
 import { GoogleMapsLink } from '@/components/venue/shared/google-maps-link'
 import type { Booking, Venue } from '@/types'
 import type { TicketState } from './ticket-utils'
+import { formatCurrency } from '@/utils/currency'
 
 interface TicketDetailsProps {
   booking: Booking
@@ -38,11 +39,11 @@ export function TicketDetails({ booking, venue, showAmount, amountSuffix }: Tick
         </p>
         {showAmount === 'prominent' ? (
           <p className="text-3xl text-primary-400 font-bold">
-            ${booking.total_amount.toFixed(2)}
+            {formatCurrency(booking.total_amount)}
           </p>
         ) : (
           <p className="text-lg text-secondary-50/60">
-            ${booking.total_amount.toFixed(2)} {amountSuffix}
+            {formatCurrency(booking.total_amount)} {amountSuffix}
           </p>
         )}
       </div>

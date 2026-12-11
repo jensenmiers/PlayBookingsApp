@@ -35,6 +35,7 @@ import {
   getStripeElementsFonts,
 } from '@/lib/stripeAppearance'
 import type { Venue, BookingWithPaymentInfo, SlotActionType, SlotModalContent } from '@/types'
+import { formatCurrency } from '@/utils/currency'
 
 const stripePromise = loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!)
 
@@ -138,7 +139,7 @@ function StripePaymentForm({
         <p className="text-sm font-medium text-secondary-50">{venueName}</p>
         <span className="text-muted-foreground sm:hidden">·</span>
         <p className="text-lg font-bold text-primary sm:text-2xl">
-          ${amount.toFixed(2)}
+          {formatCurrency(amount)}
         </p>
       </div>
       {isSetupIntent && (
@@ -195,7 +196,7 @@ function StripePaymentForm({
           ) : isSetupIntent ? (
             'Authorize Card'
           ) : (
-            `Pay $${amount.toFixed(2)}`
+            `Pay ${formatCurrency(amount)}`
           )}
         </Button>
       </DialogFooter>
@@ -260,13 +261,13 @@ function BookingDetailsView({
               ${venue.hourly_rate}/hr × {durationHours} hour{durationHours !== 1 ? 's' : ''}
             </span>
             <span className="text-sm font-medium text-secondary-50">
-              ${estimatedTotal.toFixed(2)}
+              {formatCurrency(estimatedTotal)}
             </span>
           </div>
           <div className="flex justify-between items-center pt-s border-t border-secondary-50/10">
             <span className="text-sm font-semibold text-secondary-50">Total</span>
             <span className="text-base font-bold text-secondary-50">
-              ${estimatedTotal.toFixed(2)}
+              {formatCurrency(estimatedTotal)}
             </span>
           </div>
         </div>
