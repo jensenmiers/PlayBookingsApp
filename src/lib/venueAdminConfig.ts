@@ -1,5 +1,5 @@
 import type { OperatingHourWindow, Venue, VenueAdminConfig } from '@/types'
-import { zonedDateTimeToDate } from '@/utils/dateHelpers'
+import { normalizeTime, zonedDateTimeToDate } from '@/utils/dateHelpers'
 
 export interface VenueConfigCompleteness {
   score: number
@@ -13,13 +13,6 @@ export interface BookingPolicyViolation {
 
 export const DEFAULT_REVIEW_CADENCE_DAYS = 30
 export const PLATFORM_TIME_ZONE = 'America/Los_Angeles'
-
-function normalizeTime(value: string): string {
-  if (!value) return value
-  if (/^\d{2}:\d{2}:\d{2}$/.test(value)) return value
-  if (/^\d{2}:\d{2}$/.test(value)) return `${value}:00`
-  return value
-}
 
 function normalizeOperatingHourWindow(window: OperatingHourWindow): OperatingHourWindow | null {
   const day = Number(window.day_of_week)
