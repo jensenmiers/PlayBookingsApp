@@ -49,7 +49,8 @@ describe('BookingService.listBookings - time_view filtering', () => {
   beforeEach(() => {
     jest.clearAllMocks()
     jest.useFakeTimers()
-    jest.setSystemTime(new Date(2026, 1, 19, 15, 0, 0))
+    // 15:00 in Los Angeles, where booking times live
+    jest.setSystemTime(new Date('2026-02-19T15:00:00-08:00'))
 
     ;(createClient as jest.Mock).mockResolvedValue({
       from: jest.fn().mockImplementation((table: string) => {

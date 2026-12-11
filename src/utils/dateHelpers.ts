@@ -4,6 +4,10 @@
 
 import { BUSINESS_RULES } from '@/types'
 
+// Booking dates and times are Los Angeles wall times. Same value as PLATFORM_TIME_ZONE in
+// '@/lib/venueAdminConfig', which imports this file and so can't be imported here.
+const BOOKING_TIME_ZONE = 'America/Los_Angeles'
+
 /**
  * Parse a date string (YYYY-MM-DD) as local midnight, avoiding UTC parsing issues
  */
@@ -62,10 +66,12 @@ export function getCancellationInfo(
   bookingStartTime?: string,
   hoursBefore: number = BUSINESS_RULES.CANCELLATION_NOTICE_HOURS
 ): CancellationInfo {
-  const bookingDateTime = new Date(bookingDate)
+  const bookingDateTime = typeof bookingDate === 'string' && bookingStartTime
+    ? timeStringToDate(bookingDate, bookingStartTime)
+    : new Date(bookingDate)
 
-  // If start time is provided, set the hours
-  if (bookingStartTime) {
+  // If start time is provided with a Date, set the hours
+  if (bookingStartTime && typeof bookingDate !== 'string') {
     const [hours, minutes] = bookingStartTime.split(':').map(Number)
     bookingDateTime.setHours(hours, minutes || 0, 0, 0)
   }
@@ -178,14 +184,11 @@ export function normalizeTime(value: string): string {
 }
 
 /**
- * Format time string to Date for comparison
- * Uses local date parsing to avoid UTC timezone shift issues
+ * Convert a booking date + time (Los Angeles wall time) to an absolute Date,
+ * whatever the timezone of the server or browser running this.
  */
 export function timeStringToDate(dateStr: string, timeStr: string): Date {
-  const [hours, minutes] = timeStr.split(':').map(Number)
-  const date = parseLocalDate(dateStr)
-  date.setHours(hours, minutes || 0, 0, 0)
-  return date
+  return zonedDateTimeToDate(dateStr, timeStr, BOOKING_TIME_ZONE)
 }
 
 /**
