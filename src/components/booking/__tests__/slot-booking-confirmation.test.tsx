@@ -215,6 +215,7 @@ describe('SlotBookingConfirmation', () => {
 
     expect(mockOpenAuthModal).toHaveBeenCalledWith({
       contextMessage: 'Sign in to complete your booking',
+      entryMode: 'login',
       resumeState: {
         type: 'slot-booking',
         venueId: 'venue-123',
