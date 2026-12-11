@@ -11,6 +11,7 @@ import { timeStringToDate } from '@/utils/dateHelpers'
 import type { Booking, Venue } from '@/types'
 import type { TicketState } from './ticket-utils'
 import { usePostHog } from 'posthog-js/react'
+import { formatCurrency } from '@/utils/currency'
 
 interface TicketActionsProps {
   booking: Booking
@@ -84,7 +85,7 @@ export function TicketActions({
       {ticketState.primaryAction === 'pay' && (
         <Button onClick={handlePayClick} size="lg" className="w-full">
           <FontAwesomeIcon icon={faCreditCard} className="mr-s" />
-          Pay ${booking.total_amount.toFixed(2)}
+          Pay {formatCurrency(booking.total_amount)}
         </Button>
       )}
 

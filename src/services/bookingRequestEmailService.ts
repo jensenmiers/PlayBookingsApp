@@ -1,10 +1,11 @@
 import type { CreateEmailOptions } from 'resend'
 import {
-  formatBookingAmount,
   formatBookingDate,
   formatBookingTimeRange,
 } from '@/emails/booking-confirmation-email'
+import { formatCurrency } from '@/utils/currency'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { calculateDuration } from '@/utils/dateHelpers'
 import {
   BookingConfirmationEmailDataError,
   BookingConfirmationEmailDeliveryError,
@@ -118,21 +119,13 @@ function formatShortDate(date: string): string {
   }).format(toUtcNoon(date))
 }
 
-function requestHours(record: BookingRequestEmailRecord): number {
-  const toMinutes = (time: string) => {
-    const [hours, minutes] = time.split(':').map(Number)
-    return hours * 60 + minutes
-  }
-  return (toMinutes(record.endTime) - toMinutes(record.startTime)) / 60
-}
-
 function summaryLines(record: BookingRequestEmailRecord): string[] {
   return [
     `Venue: ${record.venueName}`,
     `Date: ${formatBookingDate(record.date)}`,
     `Time: ${formatBookingTimeRange(record.startTime, record.endTime)}`,
     `Planning: ${record.activity || 'Not given'}`,
-    `Estimated total: ${formatBookingAmount(record.totalAmount)} (no payment taken)`,
+    `Estimated total: ${formatCurrency(record.totalAmount)} (no payment taken)`,
   ]
 }
 
@@ -156,7 +149,7 @@ export class BookingRequestEmailService {
 
     if (this.config.bcc.length > 0 || this.config.overrideTo) {
       const who = record.renterName || record.renterEmail
-      const hours = requestHours(record)
+      const hours = calculateDuration(record.startTime, record.endTime)
       const hourlyRate = hours > 0 ? record.totalAmount / hours : record.totalAmount
       const adminText = [
         'NEW COURT REQUEST: ACTION NEEDED',
@@ -169,7 +162,7 @@ export class BookingRequestEmailService {
         `Time:      ${time} (${hours} ${hours === 1 ? 'hour' : 'hours'})`,
         `Planning:  ${record.activity || 'Not given'}`,
         `Message:   ${record.notes || 'None'}`,
-        `Estimate:  ${formatBookingAmount(record.totalAmount)} at ${formatBookingAmount(hourlyRate)}/hr. No payment taken.`,
+        `Estimate:  ${formatCurrency(record.totalAmount)} at ${formatCurrency(hourlyRate)}/hr. No payment taken.`,
         '',
         "WHO'S ASKING",
         `Name:   ${record.renterName || 'Not given'}`,

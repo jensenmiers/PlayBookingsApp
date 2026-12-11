@@ -12,6 +12,7 @@ import {
   toHour,
   type RequestToBookForm,
 } from './use-request-to-book-form'
+import { formatCurrency } from '@/utils/currency'
 
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
@@ -151,9 +152,9 @@ export function RequestPriceSummary({ form, hourlyRate }: { form: RequestToBookF
     <div className="rounded-xl border border-secondary-50/10 bg-secondary-900/40 p-l text-sm">
       <div className="flex items-center justify-between gap-l">
         <span className="text-secondary-50/60">
-          ${hourlyRate.toFixed(2)} × {form.hours} {form.hours === 1 ? 'hour' : 'hours'}
+          {formatCurrency(hourlyRate)} × {form.hours} {form.hours === 1 ? 'hour' : 'hours'}
         </span>
-        <span className="font-semibold text-secondary-50">${form.estimatedTotal.toFixed(2)}</span>
+        <span className="font-semibold text-secondary-50">{formatCurrency(form.estimatedTotal)}</span>
       </div>
       <p className="mt-xs text-xs text-secondary-50/50">
         Estimate only. The venue confirms the final price. No payment now.
@@ -244,7 +245,7 @@ export function RequestSuccess({ form }: { form: RequestToBookForm }) {
           <SummaryRow label="Date" value={formatRequestDate(form.date)} />
           <SummaryRow label="Time" value={`${formatTime(form.startTime)} – ${formatTime(form.endTime)}`} />
           <SummaryRow label="Planning" value={form.activity} />
-          <SummaryRow label="Estimated total" value={`$${form.estimatedTotal.toFixed(2)}`} />
+          <SummaryRow label="Estimated total" value={formatCurrency(form.estimatedTotal)} />
         </dl>
       </div>
       <Button asChild variant="outline" className="mt-l w-full">

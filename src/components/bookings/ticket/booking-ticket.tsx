@@ -16,6 +16,7 @@ import { TicketDetails } from './ticket-details'
 import { TicketTearLine } from './ticket-tear-line'
 import { TicketActions } from './ticket-actions'
 import { TicketSkeleton } from './ticket-skeleton'
+import { formatCurrency } from '@/utils/currency'
 
 interface BookingTicketProps {
   bookingId: string
@@ -108,7 +109,7 @@ export function BookingTicket({
         <div className="fixed bottom-0 left-0 right-0 z-50 sm:hidden bg-secondary-900/95 backdrop-blur-lg border-t border-secondary-50/10 px-l py-m">
           <Button onClick={openPayment} size="lg" className="w-full">
             <FontAwesomeIcon icon={faCreditCard} className="mr-s" />
-            Pay ${booking.total_amount.toFixed(2)}
+            Pay {formatCurrency(booking.total_amount)}
           </Button>
         </div>
       )}

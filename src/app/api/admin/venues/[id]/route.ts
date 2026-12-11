@@ -6,6 +6,7 @@ import { validateRequest } from '@/middleware/validationMiddleware'
 import { updateVenueAdminConfigSchema } from '@/lib/validations/adminVenueConfig'
 import { badRequest, handleApiError, notFound } from '@/utils/errorHandling'
 import { calculateVenueConfigCompleteness, normalizeVenueAdminConfig } from '@/lib/venueAdminConfig'
+import { normalizeTime } from '@/utils/dateHelpers'
 import { deriveRegularTemplateWindowsFromOperatingHours } from '@/lib/operatingHoursTemplates'
 import { syncVenueCalendarByVenueId } from '@/services/googleCalendarIntegrationService'
 import {
@@ -83,16 +84,6 @@ function isRegularActionType(
   actionType: SlotTemplateRow['action_type']
 ): actionType is RegularTemplateRow['action_type'] {
   return actionType === 'instant_book' || actionType === 'request_private'
-}
-
-function normalizeTime(value: string): string {
-  if (/^\d{2}:\d{2}:\d{2}$/.test(value)) {
-    return value
-  }
-  if (/^\d{2}:\d{2}$/.test(value)) {
-    return `${value}:00`
-  }
-  return value
 }
 
 function normalizeTemplateWindows(rawTemplates: DropInTemplateWindow[]): DropInTemplateWindow[] {

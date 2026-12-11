@@ -14,6 +14,7 @@ import type { ApiResponse } from '@/types/api'
 import type { CancellationResult } from '@/types'
 import { createClient } from '@/lib/supabase/server'
 import { getPostHogClient } from '@/lib/posthog-server'
+import { formatCurrency } from '@/utils/currency'
 
 interface RouteContext {
   params: Promise<{ id: string }>
@@ -46,7 +47,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
     let message = 'Booking cancelled successfully'
     if (result.refundIssued) {
-      message = `Booking cancelled successfully. Refund of $${result.refundAmount?.toFixed(2)} has been processed.`
+      message = `Booking cancelled successfully. Refund of ${formatCurrency(result.refundAmount ?? 0)} has been processed.`
     }
 
     const response: ApiResponse<CancellationResult> = {

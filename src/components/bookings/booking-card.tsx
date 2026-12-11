@@ -11,6 +11,7 @@ import { getTicketState } from './ticket/ticket-utils'
 import { cn } from '@/lib/utils'
 import type { BookingWithVenue } from '@/types'
 import { deriveVenuePhotos } from '@/lib/venueMedia'
+import { formatCurrency } from '@/utils/currency'
 
 interface BookingCardProps {
   booking: BookingWithVenue
@@ -103,7 +104,7 @@ export function BookingCard({ booking, onPayClick }: BookingCardProps) {
                   : 'text-secondary-50/40'
               )}
             >
-              ${booking.total_amount.toFixed(2)}
+              {formatCurrency(booking.total_amount)}
               {ticketState.showAmount === 'subdued' && (
                 <span className="ml-xs">{ticketState.amountSuffix}</span>
               )}
@@ -117,7 +118,7 @@ export function BookingCard({ booking, onPayClick }: BookingCardProps) {
         <div className="px-l pb-l">
           <Button onClick={handlePayClick} size="sm" className="w-full">
             <FontAwesomeIcon icon={faCreditCard} className="mr-s" />
-            Pay ${booking.total_amount.toFixed(2)}
+            Pay {formatCurrency(booking.total_amount)}
           </Button>
         </div>
       )}

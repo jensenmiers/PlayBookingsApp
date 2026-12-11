@@ -15,6 +15,7 @@ import type {
   SlotPricingUnit,
 } from '@/types'
 import { normalizeVenueAdminConfig, PLATFORM_TIME_ZONE } from '@/lib/venueAdminConfig'
+import { overlapsExternalBlock, type ExternalAvailabilityBlockRow } from '@/lib/externalAvailabilityBlocks'
 
 interface SlotInstanceRow {
   id: string
@@ -49,16 +50,6 @@ interface SlotModalContentRow {
   body: string
   bullet_points: string[] | null
   cta_label: string | null
-}
-
-interface ExternalAvailabilityBlockRow {
-  id: string
-  venue_id: string
-  source: string
-  source_event_id: string | null
-  start_at: string
-  end_at: string
-  status: 'active' | 'cancelled'
 }
 
 const DISALLOWED_MODAL_BULLET_POINTS = new Set([
@@ -101,19 +92,6 @@ function sortSlots(slots: UnifiedAvailableSlot[]): UnifiedAvailableSlot[] {
     }
     return a.start_time.localeCompare(b.start_time)
   })
-}
-
-function overlapsExternalBlock(
-  slot: { date: string; start_time: string; end_time: string },
-  block: ExternalAvailabilityBlockRow
-): boolean {
-  // Match discovery RPC: interpret slot walls in America/Los_Angeles, not host local time.
-  const slotStartMs = zonedDateTimeToDate(slot.date, slot.start_time, PLATFORM_TIME_ZONE).getTime()
-  const slotEndMs = zonedDateTimeToDate(slot.date, slot.end_time, PLATFORM_TIME_ZONE).getTime()
-  const blockStartMs = new Date(block.start_at).getTime()
-  const blockEndMs = new Date(block.end_at).getTime()
-
-  return slotStartMs < blockEndMs && slotEndMs > blockStartMs
 }
 
 function isInfoOnlySlotAllowedByVenueConfig(

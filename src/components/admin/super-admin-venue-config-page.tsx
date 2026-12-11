@@ -25,9 +25,10 @@ import type {
   AdminVenueBookingFeedItem,
   AdminVenueBookingRenterSummary,
 } from '@/types/api'
-import { formatTime, timeStringToDate } from '@/utils/dateHelpers'
+import { formatTime, normalizeTime, timeStringToDate } from '@/utils/dateHelpers'
 import { cn } from '@/lib/utils'
 import { resolveVenueBookingMode } from '@/lib/booking-mode'
+import { formatCurrency } from '@/utils/currency'
 
 const DAY_OPTIONS = [
   { label: 'Sunday', value: 0 },
@@ -111,14 +112,8 @@ function parseDateList(value: string): string[] {
   return parseCommaList(value).filter((item) => /^\d{4}-\d{2}-\d{2}$/.test(item))
 }
 
-function normalizeTimeForPatch(value: string): string {
-  if (/^\d{2}:\d{2}:\d{2}$/.test(value)) return value
-  if (/^\d{2}:\d{2}$/.test(value)) return `${value}:00`
-  return value
-}
-
 function formatTimePillLabel(value: string): string {
-  const normalized = normalizeTimeForPatch(value)
+  const normalized = normalizeTime(value)
   const match = /^(\d{2}):(\d{2})(?::\d{2})?$/.exec(normalized)
   if (!match) {
     return value
@@ -146,7 +141,7 @@ const HOUR_TIME_OPTIONS: TimePillOption[] = Array.from({ length: 24 }, (_, hour)
 })
 
 function getTimeOptionSortKey(value: string): number {
-  const normalized = normalizeTimeForPatch(value)
+  const normalized = normalizeTime(value)
   const match = /^(\d{2}):(\d{2})(?::\d{2})?$/.exec(normalized)
   if (!match) {
     return Number.POSITIVE_INFINITY
@@ -162,7 +157,7 @@ function getTimePillOptions(currentValue: string): TimePillOption[] {
     return HOUR_TIME_OPTIONS
   }
 
-  const normalizedCurrent = formatTimeForInput(normalizeTimeForPatch(currentValue))
+  const normalizedCurrent = formatTimeForInput(normalizeTime(currentValue))
   const hasCurrent = HOUR_TIME_OPTIONS.some((option) => option.value === normalizedCurrent)
   if (hasCurrent) {
     return HOUR_TIME_OPTIONS
@@ -310,8 +305,8 @@ function formatPolicyPreview(minDays: number, minLeadHours: number): string {
 function normalizeDraftTemplates(value: DropInTemplateDraftWindow[]): DropInTemplateDraftWindow[] {
   const normalized = value.map((window) => ({
     day_of_week: Number(window.day_of_week),
-    start_time: normalizeTimeForPatch(window.start_time),
-    end_time: normalizeTimeForPatch(window.end_time),
+    start_time: normalizeTime(window.start_time),
+    end_time: normalizeTime(window.end_time),
   }))
 
   const unique = new Map<string, DropInTemplateDraftWindow>()
@@ -2415,7 +2410,7 @@ export function SuperAdminVenueConfigPage() {
                                 ) : null}
                               </div>
                               <div className="flex flex-col items-end gap-xs">
-                                <span className="text-xs font-semibold text-secondary-50">${booking.total_amount.toFixed(2)}</span>
+                                <span className="text-xs font-semibold text-secondary-50">{formatCurrency(booking.total_amount)}</span>
                                 <span
                                   className={cn(
                                     'inline-flex items-center rounded-full border px-s py-xxs text-[11px] font-medium',
@@ -2458,7 +2453,7 @@ export function SuperAdminVenueConfigPage() {
                                 <BookingRequestDetails booking={booking} />
                               </div>
                               <div className="flex flex-col items-end gap-xs">
-                                <span className="text-xs font-semibold text-secondary-50">${booking.total_amount.toFixed(2)}</span>
+                                <span className="text-xs font-semibold text-secondary-50">{formatCurrency(booking.total_amount)}</span>
                                 <span
                                   className={cn(
                                     'inline-flex items-center rounded-full border px-s py-xxs text-[11px] font-medium',

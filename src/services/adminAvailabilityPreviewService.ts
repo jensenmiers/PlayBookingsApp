@@ -1,5 +1,6 @@
 import { createAdminClient } from '@/lib/supabase/admin'
-import { getDateStringInTimeZone, addDaysToDateString, zonedDateTimeToDate } from '@/utils/dateHelpers'
+import { getDateStringInTimeZone, addDaysToDateString, normalizeTime, zonedDateTimeToDate } from '@/utils/dateHelpers'
+import { minutesToTime } from '@/utils/slotSplitting'
 import {
   PLATFORM_TIME_ZONE,
   isSlotAllowedByVenueConfig,
@@ -57,12 +58,6 @@ type PreviewRequestComparisonArgs = {
   currentDropInTemplates: DropInTemplateWindow[]
 }
 
-function normalizeTime(value: string): string {
-  if (/^\d{2}:\d{2}:\d{2}$/.test(value)) return value
-  if (/^\d{2}:\d{2}$/.test(value)) return `${value}:00`
-  return value
-}
-
 
 function getNextSevenDates(now: Date): string[] {
   const start = getDateStringInTimeZone(now, PLATFORM_TIME_ZONE)
@@ -77,12 +72,6 @@ function getDayOfWeek(dateValue: string): number {
 function toMinutes(time: string): number {
   const [hour, minute] = normalizeTime(time).split(':').map(Number)
   return hour * 60 + minute
-}
-
-function fromMinutes(minutes: number): string {
-  const hour = Math.floor(minutes / 60)
-  const minute = minutes % 60
-  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}:00`
 }
 
 function buildComparisonRequest(args: PreviewRequestComparisonArgs): AdminVenueAvailabilityPreviewRequest {
@@ -228,8 +217,8 @@ function splitWindowByRanges(window: PreviewWindow, blocks: Array<{ start: numbe
     .filter((range) => range.end > range.start)
     .map((range) => ({
       date: window.date,
-      start_time: fromMinutes(range.start),
-      end_time: fromMinutes(range.end),
+      start_time: minutesToTime(range.start),
+      end_time: minutesToTime(range.end),
     }))
 }
 

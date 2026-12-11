@@ -8,6 +8,7 @@ import { type AvailabilityWindow, isCalendarSlotEligible } from '@/lib/availabil
 import type { VenuePlanningPolicy } from '@/lib/venuePlanning'
 import type { Venue } from '@/types'
 import { calculateDuration, formatTime } from '@/utils/dateHelpers'
+import { formatCurrency } from '@/utils/currency'
 
 export function AvailabilityWindowPicker({ window, venue, policy, now, onClose, onSelect }: {
   window: AvailabilityWindow
@@ -53,7 +54,7 @@ export function AvailabilityWindowPicker({ window, venue, policy, now, onClose, 
         </div>
         <p className="text-sm text-muted-foreground">Start times and durations reflect this venue’s published booking options.</p>
         {window.action_type === 'request_private' && <p className="text-sm">Subject to venue confirmation.</p>}
-        {selected && <p className="text-lg font-semibold">${(duration * venue.hourly_rate).toFixed(2)} <span className="text-sm font-normal text-muted-foreground">rental subtotal</span></p>}
+        {selected && <p className="text-lg font-semibold">{formatCurrency(duration * venue.hourly_rate)} <span className="text-sm font-normal text-muted-foreground">rental subtotal</span></p>}
         {(!selected || expired) && <p role="alert" className="text-sm text-destructive">This start time no longer meets the required notice. Choose a later time.</p>}
         <Button disabled={!selected || expired} onClick={() => {
           if (!selected || !isCalendarSlotEligible(selected, policy, new Date())) { setExpired(true); return }
