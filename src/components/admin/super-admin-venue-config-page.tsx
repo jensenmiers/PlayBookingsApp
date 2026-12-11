@@ -25,7 +25,7 @@ import type {
   AdminVenueBookingFeedItem,
   AdminVenueBookingRenterSummary,
 } from '@/types/api'
-import { formatTime, normalizeTime, timeStringToDate } from '@/utils/dateHelpers'
+import { formatTime, normalizeTime, PLATFORM_TIME_ZONE, timeStringToDate } from '@/utils/dateHelpers'
 import { cn } from '@/lib/utils'
 import { resolveVenueBookingMode } from '@/lib/booking-mode'
 import { formatCurrency } from '@/utils/currency'
@@ -52,7 +52,6 @@ const AMENITY_OPTIONS = [
 ]
 
 const LEAD_TIME_PRESET_HOURS = [0, 1, 2, 4, 12, 24]
-const PLATFORM_TIME_ZONE = 'America/Los_Angeles'
 type AdminSectionTab = 'configuration' | 'bookings'
 
 type DropInTemplateDraftWindow = {

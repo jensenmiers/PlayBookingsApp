@@ -18,7 +18,7 @@ import { BookingModeChip, GoogleMapsLink, VenuePhotoPillButton } from './shared'
 import { VenueFaqSection } from './variants/venue-faq-section'
 import { VenueGallerySection } from './variants/venue-gallery-section'
 import { useVenueAvailabilityRange, ComputedAvailabilitySlot } from '@/hooks/useVenues'
-import { formatTime, getDateStringInTimeZone, addDaysToDateString, parseLocalDate } from '@/utils/dateHelpers'
+import { formatTime, getDateStringInTimeZone, addDaysToDateString, parseLocalDate, PLATFORM_TIME_ZONE } from '@/utils/dateHelpers'
 import { getBookingModeDisplay, resolveVenueBookingMode } from '@/lib/booking-mode'
 import { getCurrentRelativeUrl, peekAuthResumeStateForReturnTo } from '@/lib/auth/authResume'
 import { useSlotBookingAuthResume } from '@/lib/auth/useAuthResume'
@@ -34,7 +34,6 @@ interface VenueDesignEditorialProps {
   bottomGallery?: 'none' | 'strip' | 'mosaic' | 'tour'
 }
 
-const LOS_ANGELES_TIME_ZONE = 'America/Los_Angeles'
 const CALENDAR_DAYS = 7
 
 function formatCurrencyFromCents(amountCents: number, currency: string): string {
@@ -94,7 +93,7 @@ export function VenueDesignEditorial({
   }, [])
   const [windowStart, setWindowStart] = useState<string | null>(null)
 
-  const todayStr = getDateStringInTimeZone(now, LOS_ANGELES_TIME_ZONE)
+  const todayStr = getDateStringInTimeZone(now, PLATFORM_TIME_ZONE)
   const calendarDates = useMemo(
     () => Array.from({ length: CALENDAR_DAYS }, (_, i) => addDaysToDateString(windowStart && windowStart > todayStr ? windowStart : todayStr, i)),
     [todayStr, windowStart]

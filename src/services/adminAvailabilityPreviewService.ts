@@ -1,8 +1,7 @@
 import { createAdminClient } from '@/lib/supabase/admin'
-import { getDateStringInTimeZone, addDaysToDateString, normalizeTime, zonedDateTimeToDate } from '@/utils/dateHelpers'
+import { getDateStringInTimeZone, addDaysToDateString, normalizeTime, PLATFORM_TIME_ZONE, zonedDateTimeToDate } from '@/utils/dateHelpers'
 import { minutesToTime } from '@/utils/slotSplitting'
 import {
-  PLATFORM_TIME_ZONE,
   isSlotAllowedByVenueConfig,
   normalizeVenueAdminConfig,
 } from '@/lib/venueAdminConfig'

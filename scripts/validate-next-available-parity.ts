@@ -4,7 +4,7 @@ import { createClient } from '@supabase/supabase-js'
 import * as dotenv from 'dotenv'
 import { resolve } from 'path'
 import { AvailabilityService } from '@/services/availabilityService'
-import { getDateStringInTimeZone, zonedDateTimeToDate } from '@/utils/dateHelpers'
+import { getDateStringInTimeZone, PLATFORM_TIME_ZONE, zonedDateTimeToDate } from '@/utils/dateHelpers'
 import type { SlotActionType } from '@/types'
 import {
   compareNextAvailableParitySlots,
@@ -13,8 +13,6 @@ import {
 
 dotenv.config({ path: resolve(process.cwd(), '.env.local') })
 dotenv.config({ path: resolve(process.cwd(), '.env') })
-
-const PLATFORM_TIME_ZONE = 'America/Los_Angeles'
 
 type NextAvailableRow = {
   venue_id: string
