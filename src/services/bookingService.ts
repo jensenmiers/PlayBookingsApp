@@ -10,6 +10,7 @@ import { getCancellationInfo, calculateDuration, isPastBookingStart, timeStringT
 import { conflict, badRequest, notFound } from '@/utils/errorHandling'
 import { getBookingPolicyViolation, normalizeVenueAdminConfig } from '@/lib/venueAdminConfig'
 import { resolveVenueBookingMode } from '@/lib/booking-mode'
+import { overlapsExternalBlock, type ExternalAvailabilityBlockRow } from '@/lib/externalAvailabilityBlocks'
 import { BookingConfirmationEmailService } from './bookingConfirmationEmailService'
 import { BookingRequestEmailService } from './bookingRequestEmailService'
 import type { Booking, RecurringBooking, CreateBookingForm, BookingStatus, BookingWithPaymentInfo, CancellationResult, BookingWithVenue } from '@/types'
@@ -22,35 +23,8 @@ type BookingConflictResult = {
   message?: string
 }
 
-type ExternalAvailabilityBlockRow = {
-  id: string
-  venue_id: string
-  source: string
-  source_event_id: string | null
-  start_at: string
-  end_at: string
-  status: 'active' | 'cancelled'
-}
-
 const REQUEST_TO_BOOK_MIN_DURATION_HOURS = 1
 const REQUEST_TO_BOOK_INCREMENT_HOURS = 1
-
-function overlapsExternalBlock(
-  date: string,
-  startTime: string,
-  endTime: string,
-  block: ExternalAvailabilityBlockRow
-): boolean {
-  const [year, month, day] = date.split('-').map(Number)
-  const [startHour, startMinute] = startTime.split(':').map(Number)
-  const [endHour, endMinute] = endTime.split(':').map(Number)
-  const slotStart = new Date(year, month - 1, day, startHour, startMinute || 0, 0, 0).getTime()
-  const slotEnd = new Date(year, month - 1, day, endHour, endMinute || 0, 0, 0).getTime()
-  const blockStart = new Date(block.start_at).getTime()
-  const blockEnd = new Date(block.end_at).getTime()
-
-  return slotStart < blockEnd && slotEnd > blockStart
-}
 
 function getDayOfWeek(date: string): number {
   const [year, month, day] = date.split('-').map(Number)
@@ -360,7 +334,7 @@ export class BookingService {
       ? []
       : ((externalBlocksResult.data || []) as ExternalAvailabilityBlockRow[])
     const hasExternalBlock = externalBlocks.some((block) =>
-      overlapsExternalBlock(date, startTime, endTime, block)
+      overlapsExternalBlock({ date, start_time: startTime, end_time: endTime }, block)
     )
 
     if (hasExternalBlock) {
