@@ -33,12 +33,11 @@ import {
   type VenueAccessFilter,
 } from '@/lib/venueAccess'
 import { slugify } from '@/lib/utils'
-import { addDaysToDateString, getDateStringInTimeZone, parseLocalDate } from '@/utils/dateHelpers'
+import { addDaysToDateString, getDateStringInTimeZone, parseLocalDate, PLATFORM_TIME_ZONE } from '@/utils/dateHelpers'
 import { formatDiscoveryPrice, isOpenGymDiscovery } from '@/lib/discoveryPresentation'
 
 type ViewMode = 'map' | 'list'
 
-const PLATFORM_TIME_ZONE = 'America/Los_Angeles'
 const RESULTS_PAGE_SIZE = 12
 
 function isRequestToBookVenue(venue: MapVenue): boolean {

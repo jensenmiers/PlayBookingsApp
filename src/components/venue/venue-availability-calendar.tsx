@@ -7,8 +7,7 @@ import type { ComputedAvailabilitySlot } from '@/hooks/useVenues'
 import { buildAvailabilityWindows, CALENDAR_END_MINUTES, CALENDAR_START_MINUTES, getNoticeCutoff, getNoticeMinutesForDate, getRequiredNoticeHours, layoutAvailabilityWindows, type AvailabilityWindow } from '@/lib/availabilityCalendar'
 import { timeToMinutes } from '@/utils/slotSplitting'
 import type { VenuePlanningPolicy } from '@/lib/venuePlanning'
-import { PLATFORM_TIME_ZONE } from '@/lib/venueAdminConfig'
-import { addDaysToDateString, formatTime } from '@/utils/dateHelpers'
+import { addDaysToDateString, formatTime, PLATFORM_TIME_ZONE } from '@/utils/dateHelpers'
 import type { Venue } from '@/types'
 
 interface Props {

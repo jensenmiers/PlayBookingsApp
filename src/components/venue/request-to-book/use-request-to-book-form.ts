@@ -8,7 +8,7 @@ import { useCurrentUser } from '@/hooks/useCurrentUser'
 import { useRequestToBookAuthResume } from '@/lib/auth/useAuthResume'
 import type { RequestToBookResumeState } from '@/lib/auth/authResume'
 import { getMinimumAdvanceDate } from '@/lib/venuePlanning'
-import { addDaysToDateString, formatTime, getDateStringInTimeZone } from '@/utils/dateHelpers'
+import { addDaysToDateString, formatTime, getDateStringInTimeZone, PLATFORM_TIME_ZONE } from '@/utils/dateHelpers'
 import type { OperatingHourWindow, Venue, VenueAdminConfig } from '@/types'
 
 export type RequestToBookPolicy = Partial<Pick<
@@ -25,7 +25,6 @@ export interface RequestTimeValues {
 export const REQUEST_ACTIVITY_OPTIONS = ['Pickup run', 'Team practice', 'Private training', 'Event or party'] as const
 export const OTHER_ACTIVITY = 'Other'
 
-const LOS_ANGELES_TIME_ZONE = 'America/Los_Angeles'
 const DEFAULT_START_TIME = '18:00'
 const DEFAULT_END_TIME = '19:00'
 // Used only when the venue has no operating hours configured at all.
@@ -93,7 +92,7 @@ export function useRequestToBookForm({
   initial?: Partial<RequestTimeValues>
   onResumed?: () => void
 }) {
-  const today = getDateStringInTimeZone(new Date(), LOS_ANGELES_TIME_ZONE)
+  const today = getDateStringInTimeZone(new Date(), PLATFORM_TIME_ZONE)
   const minimumRequestDate = getMinimumAdvanceDate(today, venueAdminConfig)
   const operatingHours = venueAdminConfig?.operating_hours ?? []
   const hintWindows = venueAdminConfig?.request_hint_windows ?? []

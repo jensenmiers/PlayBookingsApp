@@ -1,6 +1,6 @@
 import { VenueDesignEditorial } from '@/components/venue/venue-design-editorial'
 import { JsonLd } from '@/components/seo/json-ld'
-import { getDateStringInTimeZone, addDaysToDateString } from '@/utils/dateHelpers'
+import { getDateStringInTimeZone, addDaysToDateString, PLATFORM_TIME_ZONE } from '@/utils/dateHelpers'
 import { createPublicServerClient } from '@/lib/supabase/public-server'
 import { logPerformance, measureDurationMs, startMeasurement } from '@/lib/performance'
 import { findVenueAdminConfigByVenueId, findVenueBySlug, findVenueMetadataBySlug } from '@/lib/venuePage'
@@ -19,7 +19,6 @@ import type { Venue } from '@/types'
 
 export const revalidate = 300
 
-const LOS_ANGELES_TIME_ZONE = 'America/Los_Angeles'
 const INITIAL_AVAILABILITY_DAYS = 7
 
 type PageProps = { params: Promise<{ name: string }> }
@@ -87,7 +86,7 @@ export default async function VenuePage({ params }: PageProps) {
     notFound()
   }
 
-  const todayStr = getDateStringInTimeZone(new Date(), LOS_ANGELES_TIME_ZONE)
+  const todayStr = getDateStringInTimeZone(new Date(), PLATFORM_TIME_ZONE)
   const dateFrom = todayStr
   const dateTo = addDaysToDateString(todayStr, INITIAL_AVAILABILITY_DAYS - 1)
   const isRequestToBook = resolveVenueBookingMode(venue as Venue) === 'request_to_book'

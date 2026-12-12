@@ -4,9 +4,8 @@
 
 import { BUSINESS_RULES } from '@/types'
 
-// Booking dates and times are Los Angeles wall times. Same value as PLATFORM_TIME_ZONE in
-// '@/lib/venueAdminConfig', which imports this file and so can't be imported here.
-const BOOKING_TIME_ZONE = 'America/Los_Angeles'
+/** Play Bookings is LA-only: venue and booking dates and times are Los Angeles wall times. */
+export const PLATFORM_TIME_ZONE = 'America/Los_Angeles'
 
 /**
  * Parse a date string (YYYY-MM-DD) as local midnight, avoiding UTC parsing issues
@@ -188,7 +187,7 @@ export function normalizeTime(value: string): string {
  * whatever the timezone of the server or browser running this.
  */
 export function timeStringToDate(dateStr: string, timeStr: string): Date {
-  return zonedDateTimeToDate(dateStr, timeStr, BOOKING_TIME_ZONE)
+  return zonedDateTimeToDate(dateStr, timeStr, PLATFORM_TIME_ZONE)
 }
 
 /**
@@ -229,7 +228,7 @@ function getTimeZoneOffsetMs(timeZone: string, date: Date): number {
  */
 export function zonedDateTimeToDate(dateStr: string, timeStr: string, timeZone: string): Date {
   const [year, month, day] = dateStr.split('-').map(Number)
-  const normalizedTime = /^\d{2}:\d{2}$/.test(timeStr) ? `${timeStr}:00` : timeStr
+  const normalizedTime = normalizeTime(timeStr)
   const [hours, minutes, seconds] = normalizedTime.split(':').map(Number)
 
   let utcMs = Date.UTC(year, month - 1, day, hours, minutes, seconds || 0)

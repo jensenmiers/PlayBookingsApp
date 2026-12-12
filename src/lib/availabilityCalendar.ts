@@ -1,7 +1,6 @@
 import type { ComputedAvailabilitySlot } from '@/hooks/useVenues'
 import type { VenuePlanningPolicy } from '@/lib/venuePlanning'
-import { PLATFORM_TIME_ZONE } from '@/lib/venueAdminConfig'
-import { getDateStringInTimeZone, zonedDateTimeToDate } from '@/utils/dateHelpers'
+import { getDateStringInTimeZone, PLATFORM_TIME_ZONE, zonedDateTimeToDate } from '@/utils/dateHelpers'
 
 export interface AvailabilityWindow extends ComputedAvailabilitySlot {
   slots: ComputedAvailabilitySlot[]

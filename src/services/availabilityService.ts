@@ -6,7 +6,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/server'
 import { measureDurationMs } from '@/lib/performance'
-import { zonedDateTimeToDate } from '@/utils/dateHelpers'
+import { PLATFORM_TIME_ZONE, zonedDateTimeToDate } from '@/utils/dateHelpers'
 import type {
   SlotActionType,
   SlotModalContent,
@@ -14,7 +14,7 @@ import type {
   SlotPricing,
   SlotPricingUnit,
 } from '@/types'
-import { normalizeVenueAdminConfig, PLATFORM_TIME_ZONE } from '@/lib/venueAdminConfig'
+import { normalizeVenueAdminConfig } from '@/lib/venueAdminConfig'
 import { overlapsExternalBlock, type ExternalAvailabilityBlockRow } from '@/lib/externalAvailabilityBlocks'
 
 interface SlotInstanceRow {

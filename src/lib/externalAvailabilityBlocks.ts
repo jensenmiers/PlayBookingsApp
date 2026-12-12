@@ -1,5 +1,4 @@
-import { zonedDateTimeToDate } from '@/utils/dateHelpers'
-import { PLATFORM_TIME_ZONE } from '@/lib/venueAdminConfig'
+import { PLATFORM_TIME_ZONE, zonedDateTimeToDate } from '@/utils/dateHelpers'
 
 export interface ExternalAvailabilityBlockRow {
   id: string
