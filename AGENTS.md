@@ -35,9 +35,10 @@ At task start, load these files into working context before coding:
 Load additional context only when relevant:
 
 1. `CSS_ARCHITECTURE.md` for UI or styling work
-2. `.cursor/skills/**/SKILL.md` when a task clearly matches a skill
-3. `skills/**/SKILL.md` when a task clearly matches a repo-local skill
-4. `skills/design-system/SKILL.md` for UI/styling tasks in search + booking surfaces
+2. `DESIGN.md` for any UI, copy, or booking-flow work (design and product rules)
+3. `.cursor/skills/**/SKILL.md` when a task clearly matches a skill
+4. `skills/**/SKILL.md` when a task clearly matches a repo-local skill
+5. `skills/design-system/SKILL.md` for UI/styling tasks in search + booking surfaces
 
 ## Working Rules
 
