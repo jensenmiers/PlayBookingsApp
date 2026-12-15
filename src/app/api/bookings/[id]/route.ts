@@ -1,7 +1,6 @@
 /**
  * Booking by ID API Routes
  * GET /api/bookings/:id - Get booking
- * PATCH /api/bookings/:id - Update booking
  * DELETE /api/bookings/:id - Delete booking (soft delete)
  */
 
@@ -9,8 +8,6 @@ import { NextRequest } from 'next/server'
 import { BookingService } from '@/services/bookingService'
 import { requireAuth } from '@/middleware/authMiddleware'
 import { requireBookingAccess } from '@/middleware/rbacMiddleware'
-import { validateRequest } from '@/middleware/validationMiddleware'
-import { updateBookingSchema } from '@/lib/validations/booking'
 import { handleApiError } from '@/utils/errorHandling'
 import type { ApiResponse } from '@/types/api'
 import type { Booking } from '@/types'
@@ -35,31 +32,6 @@ export async function GET(request: NextRequest, context: RouteContext) {
     const response: ApiResponse<Booking> = {
       success: true,
       data: booking,
-    }
-
-    return Response.json(response)
-  } catch (error) {
-    return handleApiError(error)
-  }
-}
-
-export async function PATCH(request: NextRequest, context: RouteContext) {
-  try {
-    const { id } = await context.params
-    const auth = await requireAuth()
-    const supabase = await createClient()
-
-    await requireBookingAccess(supabase, id, auth)
-
-    const body = await validateRequest(request, updateBookingSchema)
-
-    const bookingService = new BookingService()
-    const booking = await bookingService.updateBooking(id, body, auth.userId)
-
-    const response: ApiResponse<Booking> = {
-      success: true,
-      data: booking,
-      message: 'Booking updated successfully',
     }
 
     return Response.json(response)

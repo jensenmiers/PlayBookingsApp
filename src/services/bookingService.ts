@@ -587,63 +587,6 @@ export class BookingService {
   }
 
   /**
-   * Update booking with validation
-   */
-  async updateBooking(
-    bookingId: string,
-    updates: Partial<Booking>,
-    userId: string
-  ): Promise<Booking> {
-    const supabase = await createClient()
-    const booking = await this.bookingRepo.findById(bookingId)
-
-    if (!booking) {
-      throw notFound('Booking not found')
-    }
-
-    // Check authorization
-    if (booking.renter_id !== userId) {
-      const { data: venue } = await supabase
-        .from('venues')
-        .select('owner_id')
-        .eq('id', booking.venue_id)
-        .single()
-
-      const { data: user } = await supabase
-        .from('users')
-        .select('is_admin')
-        .eq('id', userId)
-        .single()
-
-      if (venue?.owner_id !== userId && !user?.is_admin) {
-        throw badRequest('You do not have permission to update this booking')
-      }
-    }
-
-    // Validate status transitions
-    if (updates.status && updates.status !== booking.status) {
-      // Basic validation - can be enhanced with status transition rules
-      if (booking.status === 'completed' || booking.status === 'cancelled') {
-        throw badRequest('Cannot update completed or cancelled bookings')
-      }
-    }
-
-    const oldValues = { ...booking }
-    const updated = await this.bookingRepo.update(bookingId, updates)
-
-    // Log audit
-    await this.auditService.logUpdate(
-      'bookings',
-      bookingId,
-      userId,
-      oldValues as unknown as Record<string, unknown>,
-      updated as unknown as Record<string, unknown>
-    )
-
-    return updated
-  }
-
-  /**
    * Get booking by ID with authorization check
    */
   async getBooking(bookingId: string, userId: string): Promise<Booking> {

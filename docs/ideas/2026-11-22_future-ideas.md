@@ -41,7 +41,7 @@ This is a record of features that were built, half-built or explored but aren't 
   - **Pay after approval:** no card at request time; the renter pays once approved. Smaller.
   - **Charge on approval:** create a Stripe Customer, attach the card, charge when the admin clicks Confirm.
 - **Stripe Checkout (hosted payment page).** This was the first payment method: `/api/payments/checkout`, `usePaymentCheckout`, `/booking/cancelled`. The embedded card form replaced it. Kept, unused.
-- **Editing a booking.** `PATCH /api/bookings/[id]` and the `useUpdateBooking` hook exist with no screen. *The hook was deleted (recover from `main` at `c6f9ade`); the route stays. `useGenerateRecurring` was deleted too.*
+- **Editing a booking.** `PATCH /api/bookings/[id]` and the `useUpdateBooking` hook existed with no screen. *Both were deleted (recover the hook from `main` at `c6f9ade`, the route from `main` at `d37d13e`). If editing returns, it should not accept `status`; confirming and cancelling have their own routes. `useGenerateRecurring` was deleted too.*
 - **Platform fee and payouts to owners.** `payments.platform_fee` is always 0 and `stripe_transfer_id` is never written. Stripe Connect payouts were planned (the README mentions them) but not built.
 - **Booking details dialogs.** `booking-details.tsx`, `booking-status-badge.tsx` and `booking-confirmation-dialog.tsx` were earlier ways of showing a booking. The ticket view replaced them. *Deleted on the `feat/church-request-to-book` branch; recover them from `main` at `c6f9ade` or earlier.*
 

@@ -36,6 +36,7 @@ It is intentionally not a column-by-column reference.
 - `venues`: rentable facility records (location, pricing, listing metadata, booking mode flags).
 - `availability`: retained legacy table for rollback/audit only (runtime booking/discovery no longer depends on it).
 - `bookings`: primary booking records, including nullable Resend acceptance tracking in `confirmation_email_sent_at` and `confirmation_email_resend_id`. Existing confirmed bookings are not backfilled.
+- A `bookings` trigger limits `anon` and `authenticated` requests from non-admins: new bookings must be `pending` and priced at `venues.hourly_rate` times duration, renters can only cancel or edit notes and recurrence, and venue owners cannot move a booking to another venue or renter. The service role is not affected.
 - `recurring_bookings`: expanded recurring instances linked to a parent booking.
 
 ### Slot Engine (Template-Based Scheduling)
