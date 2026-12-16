@@ -11,7 +11,7 @@ import { handleApiError } from '@/utils/errorHandling'
 import type { ApiResponse } from '@/types/api'
 import type { Booking } from '@/types'
 import { createClient } from '@/lib/supabase/server'
-import { getPostHogClient } from '@/lib/posthog-server'
+import { captureAfterResponse } from '@/lib/analytics/captureAfterResponse'
 
 interface RouteContext {
   params: Promise<{ id: string }>
@@ -28,8 +28,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     const bookingService = new BookingService()
     const booking = await bookingService.confirmBooking(id, auth.userId)
 
-    const posthog = getPostHogClient()
-    posthog.capture({
+    captureAfterResponse({
       distinctId: auth.userId,
       event: 'booking_confirmed',
       properties: {
@@ -39,7 +38,6 @@ export async function POST(request: NextRequest, context: RouteContext) {
         total_amount: booking.total_amount,
       },
     })
-    await posthog.flush()
 
     const response: ApiResponse<Booking> = {
       success: true,

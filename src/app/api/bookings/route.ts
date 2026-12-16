@@ -13,7 +13,7 @@ import { createBookingSchema, bookingQuerySchema } from '@/lib/validations/booki
 import { handleApiError } from '@/utils/errorHandling'
 import type { ApiResponse, ListBookingsResponse } from '@/types/api'
 import type { Booking } from '@/types'
-import { getPostHogClient } from '@/lib/posthog-server'
+import { captureAfterResponse } from '@/lib/analytics/captureAfterResponse'
 
 export async function GET(request: NextRequest) {
   try {
@@ -67,8 +67,7 @@ export async function POST(request: NextRequest) {
     const bookingService = new BookingService()
     const booking = await bookingService.createBooking(body, auth.userId)
 
-    const posthog = getPostHogClient()
-    posthog.capture({
+    captureAfterResponse({
       distinctId: auth.userId,
       event: 'booking_created',
       properties: {
@@ -80,7 +79,6 @@ export async function POST(request: NextRequest) {
         booking_status: booking.status,
       },
     })
-    await posthog.flush()
 
     const response: ApiResponse<Booking> = {
       success: true,
