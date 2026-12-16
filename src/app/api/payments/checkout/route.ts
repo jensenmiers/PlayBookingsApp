@@ -8,7 +8,7 @@ import { PaymentService } from '@/services/paymentService'
 import { requireAuth } from '@/middleware/authMiddleware'
 import { handleApiError } from '@/utils/errorHandling'
 import type { ApiResponse } from '@/types/api'
-import { getPostHogClient } from '@/lib/posthog-server'
+import { captureAfterResponse } from '@/lib/analytics/captureAfterResponse'
 
 interface CheckoutRequest {
   booking_id: string
@@ -42,8 +42,7 @@ export async function POST(request: NextRequest) {
       baseUrl
     )
 
-    const posthog = getPostHogClient()
-    posthog.capture({
+    captureAfterResponse({
       distinctId: auth.userId,
       event: 'checkout_session_created',
       properties: {
@@ -52,7 +51,6 @@ export async function POST(request: NextRequest) {
         session_id: result.sessionId,
       },
     })
-    await posthog.flush()
 
     const response: ApiResponse<CheckoutResponse> = {
       success: true,

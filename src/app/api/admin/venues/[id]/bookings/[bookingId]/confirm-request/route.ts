@@ -1,6 +1,6 @@
 import { requireAuth } from '@/middleware/authMiddleware'
 import { requireSuperAdmin } from '@/lib/superAdmin'
-import { getPostHogClient } from '@/lib/posthog-server'
+import { captureAfterResponse } from '@/lib/analytics/captureAfterResponse'
 import { BookingRequestService, type BookingRequestDecisionResult } from '@/services/bookingRequestService'
 import { handleApiError } from '@/utils/errorHandling'
 import type { ApiResponse } from '@/types/api'
@@ -19,17 +19,11 @@ export async function POST(_request: Request, context: RouteContext): Promise<Re
       adminUserId: auth.userId,
     })
 
-    try {
-      const posthog = getPostHogClient()
-      posthog.capture({
-        distinctId: auth.userId,
-        event: 'booking_request_confirmed',
-        properties: { venue_id: venueId, booking_id: bookingId },
-      })
-      await posthog.flush()
-    } catch (error) {
-      console.error('Failed to capture booking_request_confirmed', error)
-    }
+    captureAfterResponse({
+      distinctId: auth.userId,
+      event: 'booking_request_confirmed',
+      properties: { venue_id: venueId, booking_id: bookingId },
+    })
 
     const response: ApiResponse<BookingRequestDecisionResult> = {
       success: true,

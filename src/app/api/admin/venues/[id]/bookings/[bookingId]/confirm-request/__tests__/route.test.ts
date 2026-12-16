@@ -16,6 +16,9 @@ jest.mock('@/middleware/authMiddleware', () => ({
 jest.mock('@/lib/superAdmin', () => ({
   requireSuperAdmin: (...args: unknown[]) => mockRequireSuperAdmin(...args),
 }))
+jest.mock('next/server', () => ({
+  after: (task: () => Promise<void>) => task(),
+}))
 jest.mock('@/lib/posthog-server', () => ({
   getPostHogClient: () => ({ capture: mockCapture, flush: jest.fn().mockResolvedValue(undefined) }),
 }))
