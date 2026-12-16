@@ -7,7 +7,6 @@ import { apiClient } from './client'
 import type { Booking, CancellationResult } from '@/types'
 import type {
   CreateBookingRequest,
-  UpdateBookingRequest,
   CancelBookingRequest,
   CheckConflictsRequest,
   CheckConflictsResponse,
@@ -68,19 +67,6 @@ export const bookingApi = {
    */
   async createBooking(data: CreateBookingRequest): Promise<Booking> {
     const response = await apiClient.post<Booking>('/bookings', data)
-    
-    if (!response.success) {
-      throw new Error(response.error.message)
-    }
-
-    return response.data
-  },
-
-  /**
-   * Update an existing booking
-   */
-  async updateBooking(id: string, data: UpdateBookingRequest): Promise<Booking> {
-    const response = await apiClient.patch<Booking>(`/bookings/${id}`, data)
     
     if (!response.success) {
       throw new Error(response.error.message)

@@ -60,15 +60,6 @@ export interface CreateBookingRequest {
 
 export type CreateBookingResponse = ApiResponse<Booking>
 
-export interface UpdateBookingRequest {
-  status?: 'pending' | 'confirmed' | 'cancelled' | 'completed'
-  notes?: string
-  recurring_type?: 'none' | 'weekly' | 'monthly'
-  recurring_end_date?: string
-}
-
-export type UpdateBookingResponse = ApiResponse<Booking>
-
 export interface CancelBookingRequest {
   reason?: string
 }

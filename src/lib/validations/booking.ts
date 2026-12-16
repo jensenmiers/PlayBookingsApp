@@ -15,13 +15,6 @@ export const createBookingSchema = z.object({
   path: ['end_time'],
 })
 
-export const updateBookingSchema = z.object({
-  status: z.enum(['pending', 'confirmed', 'cancelled', 'completed']).optional(),
-  notes: z.string().optional(),
-  recurring_type: z.enum(['none', 'weekly', 'monthly']).optional(),
-  recurring_end_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-}).partial()
-
 export const cancelBookingSchema = z.object({
   reason: z.string().optional(),
 })
@@ -56,7 +49,6 @@ export const bookingQuerySchema = z.object({
 
 export type CreateBookingInput = z.input<typeof createBookingSchema>
 export type CreateBookingOutput = z.infer<typeof createBookingSchema>
-export type UpdateBookingInput = z.infer<typeof updateBookingSchema>
 export type CancelBookingInput = z.infer<typeof cancelBookingSchema>
 export type CheckConflictsInput = z.infer<typeof checkConflictsSchema>
 export type GenerateRecurringInput = z.infer<typeof generateRecurringSchema>
