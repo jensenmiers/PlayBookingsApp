@@ -129,6 +129,66 @@ describe('BookingRequestEmailService', () => {
     expect(options).toEqual({ idempotencyKey: 'booking-request-declined/booking-1' })
   })
 
+  it('tells the admins to free the court when a renter cancels a confirmed booking', async () => {
+    const { service, send } = setup()
+
+    await service.sendCancelledByRenter('booking-1', { wasConfirmed: true })
+
+    const [payload, options] = send.mock.calls[0]
+    expect(payload.to).toEqual(['jensen@playbookings.com', 'jensenmiers@gmail.com'])
+    expect(payload.subject).toBe(
+      'ACTION NEEDED: confirmed booking cancelled by Sam Rivera, Sat, Nov 28, 8:00 AM–10:00 AM PT'
+    )
+    expect(payload.text).toContain('Tell First Presbyterian Church of Hollywood the time is free again.')
+    expect(payload.text).toContain('Email: renter@example.com')
+    expect(payload.text).toContain('Phone: 323-555-0100')
+    expect(options).toEqual({ idempotencyKey: 'booking-request-cancelled-admin/booking-1' })
+  })
+
+  it('tells the admins no answer is needed when a renter withdraws a pending request', async () => {
+    const { service, send } = setup()
+
+    await service.sendCancelledByRenter('booking-1', { wasConfirmed: false })
+
+    const [payload] = send.mock.calls[0]
+    expect(payload.subject).toBe('Request cancelled by Sam Rivera, Sat, Nov 28, 8:00 AM–10:00 AM PT')
+    expect(payload.text).toContain('You no longer need to confirm or decline it.')
+  })
+
+  it('sends the renter a cancellation receipt, copying the admins', async () => {
+    const { service, send } = setup()
+
+    await service.sendCancelledByRenter('booking-1', { wasConfirmed: true })
+
+    const [payload, options] = send.mock.calls[1]
+    expect(payload.to).toEqual(['renter@example.com'])
+    expect(payload.bcc).toEqual(['jensen@playbookings.com', 'jensenmiers@gmail.com'])
+    expect(payload.subject).toBe('Cancelled: First Presbyterian Church of Hollywood, Saturday, November 28, 2026')
+    expect(payload.text).toContain('Your booking is cancelled.')
+    expect(options).toEqual({ idempotencyKey: 'booking-request-cancelled-receipt/booking-1' })
+  })
+
+  it('routes both cancellation emails to the override address in test environments', async () => {
+    const { service, send } = setup({ overrideTo: 'qa@example.com' })
+
+    await service.sendCancelledByRenter('booking-1', { wasConfirmed: false })
+
+    expect(send.mock.calls.map(([payload]) => payload.to)).toEqual([['qa@example.com'], ['qa@example.com']])
+    expect(send.mock.calls[1][0].bcc).toBeUndefined()
+  })
+
+  it('still sends the cancellation receipt when the admin notice fails, then reports the failure', async () => {
+    const send = jest.fn()
+      .mockResolvedValueOnce({ data: null, error: { message: 'rate limited' } })
+      .mockResolvedValueOnce({ data: { id: 'email-2' }, error: null })
+    const { service } = setup({}, send)
+
+    await expect(
+      service.sendCancelledByRenter('booking-1', { wasConfirmed: true })
+    ).rejects.toThrow('admin notice: rate limited')
+    expect(send).toHaveBeenCalledTimes(2)
+  })
+
   it('refuses to send without a Resend API key', async () => {
     const { service, send } = setup({ apiKey: '' })
 

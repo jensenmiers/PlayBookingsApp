@@ -19,7 +19,7 @@ import {
  * Emails for request-to-book venues, where a renter asks for a time and an
  * admin confirms it offline. Confirmation itself reuses
  * BookingConfirmationEmailService; this service covers the request notice,
- * the renter's receipt, and the decline.
+ * the renter's receipt, the decline, and a cancellation by the renter.
  *
  * Admin recipients are the existing booking BCC list (BOOKING_EMAIL_BCC).
  */
@@ -252,6 +252,76 @@ export class BookingRequestEmailService {
 
     if (error) {
       throw new BookingConfirmationEmailDeliveryError(`Failed to send decline email: ${error}`)
+    }
+  }
+
+  /** Tells the admins a renter cancelled, and sends the renter a receipt. */
+  async sendCancelledByRenter(
+    bookingId: string,
+    { wasConfirmed }: { wasConfirmed: boolean }
+  ): Promise<void> {
+    const record = await this.load(bookingId)
+    const failures: string[] = []
+
+    if (this.config.bcc.length > 0 || this.config.overrideTo) {
+      const who = record.renterName || record.renterEmail
+      const when = `${formatShortDate(record.date)}, ${formatBookingTimeRange(record.startTime, record.endTime)}`
+      const adminText = [
+        wasConfirmed
+          ? `${who} cancelled a confirmed booking. Tell ${record.venueName} the time is free again.`
+          : `${who} cancelled their request. You no longer need to confirm or decline it.`,
+        '',
+        ...summaryLines(record),
+        '',
+        `Email: ${record.renterEmail}`,
+        `Phone: ${record.renterPhone || 'Not given'}`,
+        '',
+        `Request #${record.bookingId}`,
+      ].join('\n')
+
+      const error = await this.send(
+        {
+          to: this.config.overrideTo ? [this.config.overrideTo] : this.config.bcc,
+          replyTo: this.config.replyTo,
+          subject: this.testSubject(
+            wasConfirmed
+              ? `ACTION NEEDED: confirmed booking cancelled by ${who}, ${when}`
+              : `Request cancelled by ${who}, ${when}`,
+            record
+          ),
+          text: adminText,
+        },
+        `booking-request-cancelled-admin/${record.bookingId}`
+      )
+      if (error) failures.push(`admin notice: ${error}`)
+    }
+
+    const receiptText = [
+      `Hi${record.renterName ? ` ${record.renterName}` : ''},`,
+      '',
+      `Your ${wasConfirmed ? 'booking' : 'request'} is cancelled.`,
+      '',
+      ...summaryLines(record),
+      '',
+      `Request another time: ${this.config.appUrl}`,
+    ].join('\n')
+
+    const receiptError = await this.send(
+      {
+        to: [this.config.overrideTo || record.renterEmail],
+        replyTo: this.config.replyTo,
+        subject: this.testSubject(`Cancelled: ${record.venueName}, ${formatBookingDate(record.date)}`, record),
+        text: receiptText,
+        ...(this.config.overrideTo || this.config.bcc.length === 0 ? {} : { bcc: this.config.bcc }),
+      },
+      `booking-request-cancelled-receipt/${record.bookingId}`
+    )
+    if (receiptError) failures.push(`renter receipt: ${receiptError}`)
+
+    if (failures.length > 0) {
+      throw new BookingConfirmationEmailDeliveryError(
+        `Failed to send cancellation emails: ${failures.join('; ')}`
+      )
     }
   }
 
