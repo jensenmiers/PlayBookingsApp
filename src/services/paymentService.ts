@@ -650,31 +650,9 @@ export class PaymentService {
     }
   }
 
-  /**
-   * Handle charge.refunded webhook event
-   */
-  async processRefundWebhook(
-    paymentIntentId: string,
-    refundAmount: number
-  ): Promise<Payment | null> {
-    const payment = await this.paymentRepo.findByStripePaymentIntentId(paymentIntentId)
-
-    if (!payment) {
-      return null
-    }
-
-    // Already processed
-    if (payment.status === 'refunded') {
-      return payment
-    }
-
-    const updatedPayment = await this.paymentRepo.update(payment.id, {
-      status: 'refunded',
-      refunded_at: new Date().toISOString(),
-      refund_amount: refundAmount / 100, // Convert from cents
-    })
-
-    return updatedPayment
+  // Stripe's charge.amount_refunded is the cumulative total in cents.
+  async processRefundWebhook(paymentIntentId: string, totalRefundedCents: number): Promise<void> {
+    await this.paymentRepo.recordRefundTotal(paymentIntentId, totalRefundedCents / 100)
   }
 
   /**

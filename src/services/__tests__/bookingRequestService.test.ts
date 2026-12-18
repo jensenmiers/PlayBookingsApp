@@ -1,4 +1,10 @@
+import { createAdminClient } from '@/lib/supabase/admin'
+import { PaymentService } from '../paymentService'
 import { BookingRequestService } from '../bookingRequestService'
+
+jest.mock('@/lib/stripe', () => ({ stripe: {} }))
+jest.mock('@/lib/supabase/admin', () => ({ createAdminClient: jest.fn() }))
+jest.mock('@/lib/supabase/server', () => ({ createClient: jest.fn() }))
 
 type Row = Record<string, unknown>
 
@@ -317,6 +323,43 @@ describe('BookingRequestService', () => {
     await expect(service.decline({ ...input, cancelConfirmed: true })).rejects.toMatchObject({ statusCode: 409 })
     expect(admin.bookingUpdate).not.toHaveBeenCalled()
     expect(requestEmail.sendDeclined).not.toHaveBeenCalled()
+  })
+
+  it('unblocks cancellation when Stripe advances a partial refund to the full total', async () => {
+    const payment = { booking_id: 'booking-1', status: 'paid', amount: 100, refund_amount: null as number | null }
+    const { service, admin } = setup({ booking: confirmedBooking, payments: [payment] })
+    const applied: number[] = []
+    const query = {
+      update: (values: { status: string; refund_amount: number }) => ({
+        eq: (column: string, id: string) => ({
+          or: async (filter: string) => {
+            expect([column, id]).toEqual(['stripe_payment_intent_id', 'pi_1'])
+            expect(filter).toBe(`refund_amount.is.null,refund_amount.lt.${values.refund_amount}`)
+            if (payment.refund_amount === null || payment.refund_amount < values.refund_amount) {
+              Object.assign(payment, values)
+              applied.push(values.refund_amount)
+            }
+            return { error: null }
+          },
+        }),
+      }),
+    }
+    const from = jest.fn().mockReturnValue(query)
+    jest.mocked(createAdminClient).mockReturnValue({ from } as never)
+    const payments = new PaymentService()
+
+    await payments.processRefundWebhook('pi_1', 2000)
+    expect(from).toHaveBeenCalledWith('payments')
+    expect(payment).toMatchObject({ status: 'refunded', refund_amount: 20 })
+    await expect(service.decline({ ...input, cancelConfirmed: true })).rejects.toMatchObject({ statusCode: 409 })
+    expect(admin.bookingUpdate).not.toHaveBeenCalled()
+
+    await payments.processRefundWebhook('pi_1', 10000)
+    await payments.processRefundWebhook('pi_1', 10000)
+    await payments.processRefundWebhook('pi_1', 2000)
+    expect(applied).toEqual([20, 100])
+    await service.decline({ ...input, cancelConfirmed: true })
+    expect(admin.bookingUpdate).toHaveBeenCalledWith(expect.objectContaining({ status: 'cancelled' }))
   })
 
   it('allows cancellation after a full refund', async () => {

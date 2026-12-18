@@ -119,13 +119,13 @@ function formatShortDate(date: string): string {
   }).format(toUtcNoon(date))
 }
 
-function summaryLines(record: BookingRequestEmailRecord): string[] {
+function summaryLines(record: BookingRequestEmailRecord, wasConfirmed = false): string[] {
   return [
     `Venue: ${record.venueName}`,
     `Date: ${formatBookingDate(record.date)}`,
     `Time: ${formatBookingTimeRange(record.startTime, record.endTime)}`,
     `Planning: ${record.activity || 'Not given'}`,
-    `Estimated total: ${formatCurrency(record.totalAmount)} (no payment taken)`,
+    `Estimated total: ${formatCurrency(record.totalAmount)}${wasConfirmed ? '' : ' (no payment taken)'}`,
   ]
 }
 
@@ -243,7 +243,7 @@ export class BookingRequestEmailService {
         : `Sorry, the time you asked for at ${record.venueName} isn't available.`,
       ...(reason?.trim() ? ['', `Note from the venue: ${reason.trim()}`] : []),
       '',
-      ...summaryLines(record),
+      ...summaryLines(record, wasConfirmed),
       '',
       `Request another time: ${this.config.appUrl}`,
     ].join('\n')

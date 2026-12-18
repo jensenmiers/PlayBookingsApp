@@ -2,6 +2,7 @@
  * Payment repository for data access
  */
 
+import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import type { Payment, PaymentStatus } from '@/types'
 
@@ -131,6 +132,20 @@ export class PaymentRepository {
     }
 
     return data as Payment
+  }
+
+  async recordRefundTotal(paymentIntentId: string, total: number): Promise<void> {
+    // Verified Stripe webhooks have no user session. Compare at write time so
+    // duplicate or out-of-order deliveries cannot overwrite a larger refund.
+    const { error } = await createAdminClient()
+      .from('payments')
+      .update({ status: 'refunded', refunded_at: new Date().toISOString(), refund_amount: total })
+      .eq('stripe_payment_intent_id', paymentIntentId)
+      .or(`refund_amount.is.null,refund_amount.lt.${total}`)
+
+    if (error) {
+      throw new Error(`Failed to record refund: ${error.message}`)
+    }
   }
 
   /**
