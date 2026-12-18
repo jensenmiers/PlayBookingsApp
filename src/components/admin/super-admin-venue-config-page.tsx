@@ -2309,6 +2309,7 @@ export function SuperAdminVenueConfigPage() {
                     <div data-testid="venue-bookings-timeline" className="space-y-s">
                       {timelineBookings.upcoming.map((booking) => {
                         const isPendingRequest = isRequestToBookVenue && booking.status === 'pending'
+                        const isConfirmedRequest = isRequestToBookVenue && booking.status === 'confirmed'
                         const badge = resolveTimelineBadge(
                           booking,
                           selectedItem.venue.instant_booking,
@@ -2335,7 +2336,7 @@ export function SuperAdminVenueConfigPage() {
                                 <p className="text-xs text-secondary-50/70">{booking.renter?.email || 'No email on file'}</p>
                                 <p className="text-xs text-secondary-50/60">{formatBookingTimelineDate(booking)}</p>
                                 <BookingRequestDetails booking={booking} />
-                                {isPendingRequest ? (
+                                {isPendingRequest || isConfirmedRequest ? (
                                   isDeclining ? (
                                     <div className="space-y-xs pt-xs">
                                       <label htmlFor={`decline-reason-${booking.id}`} className="text-xs text-secondary-50/70">
@@ -2366,22 +2367,26 @@ export function SuperAdminVenueConfigPage() {
                                             void handleRequestDecision(booking.id, 'decline', declineDraft.reason)
                                           }}
                                         >
-                                          {isDeciding ? 'Declining...' : 'Send decline'}
+                                          {isConfirmedRequest
+                                            ? (isDeciding ? 'Cancelling...' : 'Send cancellation')
+                                            : (isDeciding ? 'Declining...' : 'Send decline')}
                                         </Button>
                                       </div>
                                     </div>
                                   ) : (
                                     <div className="flex gap-xs pt-xs">
-                                      <Button
-                                        type="button"
-                                        size="sm"
-                                        disabled={isDeciding}
-                                        onClick={() => {
-                                          void handleRequestDecision(booking.id, 'confirm')
-                                        }}
-                                      >
-                                        {isDeciding ? 'Confirming...' : 'Confirm'}
-                                      </Button>
+                                      {isPendingRequest ? (
+                                        <Button
+                                          type="button"
+                                          size="sm"
+                                          disabled={isDeciding}
+                                          onClick={() => {
+                                            void handleRequestDecision(booking.id, 'confirm')
+                                          }}
+                                        >
+                                          {isDeciding ? 'Confirming...' : 'Confirm'}
+                                        </Button>
+                                      ) : null}
                                       <Button
                                         type="button"
                                         variant="outline"
@@ -2389,7 +2394,7 @@ export function SuperAdminVenueConfigPage() {
                                         disabled={isDeciding}
                                         onClick={() => setDeclineDraft({ bookingId: booking.id, reason: '' })}
                                       >
-                                        Decline
+                                        {isPendingRequest ? 'Decline' : 'Cancel booking'}
                                       </Button>
                                     </div>
                                   )

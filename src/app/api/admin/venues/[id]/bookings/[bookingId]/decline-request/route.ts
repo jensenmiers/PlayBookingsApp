@@ -42,13 +42,15 @@ export async function POST(request: Request, context: RouteContext): Promise<Res
     captureAfterResponse({
       distinctId: auth.userId,
       event: 'booking_request_declined',
-      properties: { venue_id: venueId, booking_id: bookingId },
+      properties: { venue_id: venueId, booking_id: bookingId, was_confirmed: result.previousStatus === 'confirmed' },
     })
+
+    const done = result.previousStatus === 'confirmed' ? 'Booking cancelled' : 'Request declined'
 
     const response: ApiResponse<BookingRequestDecisionResult> = {
       success: true,
       data: result,
-      message: result.emailSent ? 'Request declined' : 'Request declined, but the email was not sent',
+      message: result.emailSent ? done : `${done}, but the email was not sent`,
     }
     return Response.json(response)
   } catch (error) {

@@ -224,14 +224,23 @@ export class BookingRequestEmailService {
     }
   }
 
-  /** Tells the renter their requested time isn't available. Admins are BCC'd. */
-  async sendDeclined(bookingId: string, reason?: string | null): Promise<void> {
+  /**
+   * Tells the renter their requested time isn't available, or, for a booking that was
+   * already confirmed, that the venue cancelled it. Admins are BCC'd.
+   */
+  async sendDeclined(
+    bookingId: string,
+    reason?: string | null,
+    { wasConfirmed = false }: { wasConfirmed?: boolean } = {}
+  ): Promise<void> {
     const record = await this.load(bookingId)
     const date = formatBookingDate(record.date)
     const text = [
       `Hi${record.renterName ? ` ${record.renterName}` : ''},`,
       '',
-      `Sorry, the time you asked for at ${record.venueName} isn't available.`,
+      wasConfirmed
+        ? `Sorry, ${record.venueName} can no longer host your booking, so it is cancelled.`
+        : `Sorry, the time you asked for at ${record.venueName} isn't available.`,
       ...(reason?.trim() ? ['', `Note from the venue: ${reason.trim()}`] : []),
       '',
       ...summaryLines(record),
@@ -243,11 +252,14 @@ export class BookingRequestEmailService {
       {
         to: [this.config.overrideTo || record.renterEmail],
         replyTo: this.config.replyTo,
-        subject: this.testSubject(`Not available: ${record.venueName}, ${date}`, record),
+        subject: this.testSubject(
+          `${wasConfirmed ? 'Booking cancelled' : 'Not available'}: ${record.venueName}, ${date}`,
+          record
+        ),
         text,
         ...(this.config.overrideTo || this.config.bcc.length === 0 ? {} : { bcc: this.config.bcc }),
       },
-      `booking-request-declined/${record.bookingId}`
+      `booking-request-${wasConfirmed ? 'cancelled-by-venue' : 'declined'}/${record.bookingId}`
     )
 
     if (error) {

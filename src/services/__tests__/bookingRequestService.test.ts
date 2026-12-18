@@ -113,7 +113,11 @@ describe('BookingRequestService', () => {
       user_id: 'admin-1',
     }))
     expect(confirmationEmail.sendIfNeeded).toHaveBeenCalledWith('booking-1')
-    expect(result).toEqual({ booking: expect.objectContaining({ status: 'confirmed' }), emailSent: true })
+    expect(result).toEqual({
+      booking: expect.objectContaining({ status: 'confirmed' }),
+      previousStatus: 'pending',
+      emailSent: true,
+    })
   })
 
   it('declines a pending request as cancelled, keeps the reason in the log, and emails it', async () => {
@@ -137,7 +141,7 @@ describe('BookingRequestService', () => {
         decline_reason: 'Church event that morning',
       }),
     }))
-    expect(requestEmail.sendDeclined).toHaveBeenCalledWith('booking-1', 'Church event that morning')
+    expect(requestEmail.sendDeclined).toHaveBeenCalledWith('booking-1', 'Church event that morning', { wasConfirmed: false })
     expect(result.emailSent).toBe(true)
   })
 
@@ -172,11 +176,11 @@ describe('BookingRequestService', () => {
     consoleError.mockRestore()
   })
 
-  it('refuses a request that is not pending', async () => {
+  it('refuses to confirm a booking that is not pending', async () => {
     const { service, admin } = setup({ booking: { ...pendingBooking, status: 'confirmed' } })
 
     await expect(
-      service.decline({ venueId: 'venue-1', bookingId: 'booking-1', adminUserId: 'admin-1' })
+      service.confirm({ venueId: 'venue-1', bookingId: 'booking-1', adminUserId: 'admin-1' })
     ).rejects.toMatchObject({ statusCode: 400 })
     expect(admin.bookingUpdate).not.toHaveBeenCalled()
   })
@@ -258,6 +262,50 @@ describe('BookingRequestService', () => {
     const result = await service.decline({ venueId: 'venue-1', bookingId: 'booking-1', adminUserId: 'admin-1' })
 
     expect(result.booking.status).toBe('cancelled')
+  })
+
+  it('cancels a confirmed booking, logs it as cancelled by the venue, and emails the renter', async () => {
+    const confirmed = { ...pendingBooking, date: '2099-11-28', status: 'confirmed' }
+    const { service, admin, requestEmail } = setup({
+      booking: confirmed,
+      updatedBooking: { ...confirmed, status: 'cancelled' },
+    })
+
+    const result = await service.decline({
+      venueId: 'venue-1',
+      bookingId: 'booking-1',
+      adminUserId: 'admin-1',
+      reason: 'Gym floor repairs',
+    })
+
+    expect(admin.bookingUpdate).toHaveBeenCalledWith(expect.objectContaining({ status: 'cancelled' }))
+    expect(admin.updateEqStatus).toHaveBeenCalledWith('status', 'confirmed')
+    expect(admin.auditInsert).toHaveBeenCalledWith(expect.objectContaining({
+      new_values: expect.objectContaining({
+        request_decision: 'cancelled_by_venue',
+        decline_reason: 'Gym floor repairs',
+      }),
+    }))
+    expect(requestEmail.sendDeclined).toHaveBeenCalledWith('booking-1', 'Gym floor repairs', { wasConfirmed: true })
+    expect(result).toMatchObject({ previousStatus: 'confirmed', emailSent: true })
+  })
+
+  it('refuses to cancel a confirmed booking that has already started', async () => {
+    const { service, admin } = setup({ booking: { ...pendingBooking, date: '2020-01-01', status: 'confirmed' } })
+
+    await expect(
+      service.decline({ venueId: 'venue-1', bookingId: 'booking-1', adminUserId: 'admin-1' })
+    ).rejects.toMatchObject({ statusCode: 400, message: 'This booking has already started' })
+    expect(admin.bookingUpdate).not.toHaveBeenCalled()
+  })
+
+  it('refuses to cancel a completed booking', async () => {
+    const { service, admin } = setup({ booking: { ...pendingBooking, date: '2099-11-28', status: 'completed' } })
+
+    await expect(
+      service.decline({ venueId: 'venue-1', bookingId: 'booking-1', adminUserId: 'admin-1' })
+    ).rejects.toMatchObject({ statusCode: 400 })
+    expect(admin.bookingUpdate).not.toHaveBeenCalled()
   })
 
   it('returns not found for a missing booking', async () => {

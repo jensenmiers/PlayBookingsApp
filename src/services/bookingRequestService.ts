@@ -1,6 +1,7 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { resolveVenueBookingMode } from '@/lib/booking-mode'
 import { formatBookingTimeRange } from '@/emails/booking-confirmation-email'
+import { isPastBookingStart } from '@/utils/dateHelpers'
 import { badRequest, conflict, notFound } from '@/utils/errorHandling'
 import type { Booking } from '@/types'
 import { BookingConfirmationEmailService } from './bookingConfirmationEmailService'
@@ -10,7 +11,8 @@ import { BookingRequestEmailService } from './bookingRequestEmailService'
  * Super-admin answers to request-to-book requests, which are confirmed offline.
  * Confirm sets the booking to `confirmed`; decline sets it to `cancelled` and keeps
  * the reason in audit_logs. Confirm is refused when the time overlaps a booking that is
- * already confirmed. Bookings at venues that take payment are refused so the
+ * already confirmed. Decline also cancels a confirmed booking that hasn't started,
+ * for when the venue can no longer host it. Bookings at venues that take payment are refused so the
  * payment flow can never be skipped.
  */
 
@@ -24,6 +26,7 @@ interface DecisionInput {
 
 export interface BookingRequestDecisionResult {
   booking: Booking
+  previousStatus: Booking['status']
   emailSent: boolean
 }
 
@@ -73,7 +76,12 @@ export class BookingRequestService {
     if (booking.venue_id !== venueId) {
       throw badRequest('Booking does not belong to this venue')
     }
-    if (booking.status !== 'pending') {
+    const wasConfirmed = booking.status === 'confirmed'
+    if (decision === 'decline' && wasConfirmed) {
+      if (isPastBookingStart(booking.date, booking.start_time)) {
+        throw badRequest('This booking has already started')
+      }
+    } else if (booking.status !== 'pending') {
       throw badRequest('Only pending requests can be confirmed or declined')
     }
 
@@ -115,7 +123,7 @@ export class BookingRequestService {
       .from('bookings')
       .update({ status: nextStatus, updated_at: new Date().toISOString() })
       .eq('id', bookingId)
-      .eq('status', 'pending')
+      .eq('status', booking.status)
       .select('*')
       .maybeSingle()
     if (updateError) {
@@ -135,7 +143,7 @@ export class BookingRequestService {
         old_values: booking,
         new_values: {
           ...updated,
-          request_decision: decision === 'confirm' ? 'confirmed' : 'declined',
+          request_decision: decision === 'confirm' ? 'confirmed' : wasConfirmed ? 'cancelled_by_venue' : 'declined',
           ...(decision === 'decline' ? { decline_reason: reason } : {}),
         },
         user_id: adminUserId,
@@ -150,7 +158,7 @@ export class BookingRequestService {
       if (decision === 'confirm') {
         await this.confirmationEmail.sendIfNeeded(bookingId)
       } else {
-        await this.requestEmail.sendDeclined(bookingId, reason)
+        await this.requestEmail.sendDeclined(bookingId, reason, { wasConfirmed })
       }
     } catch (error) {
       // The decision stands; the admin sees "email not sent" and can follow up by hand.
@@ -158,6 +166,6 @@ export class BookingRequestService {
       console.error(`Booking request ${decision} email failed`, error)
     }
 
-    return { booking: updated as Booking, emailSent }
+    return { booking: updated as Booking, previousStatus: booking.status, emailSent }
   }
 }
