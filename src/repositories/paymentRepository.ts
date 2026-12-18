@@ -19,13 +19,13 @@ export interface CreatePaymentData {
 }
 
 export interface UpdatePaymentData {
-  stripe_payment_intent_id?: string
+  stripe_payment_intent_id?: string | null
   stripe_setup_intent_id?: string
   stripe_transfer_id?: string
   status?: PaymentStatus
   paid_at?: string
-  refunded_at?: string
-  refund_amount?: number
+  refunded_at?: string | null
+  refund_amount?: number | null
 }
 
 export class PaymentRepository {

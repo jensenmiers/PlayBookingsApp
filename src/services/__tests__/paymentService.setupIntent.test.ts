@@ -333,6 +333,17 @@ describe('PaymentService - SetupIntent Flow', () => {
       expect(stripe.setupIntents.create).not.toHaveBeenCalled()
     })
 
+    it.each([20, undefined])('keeps the prior intent when the refund amount is %s', async refund_amount => {
+      mockBookingRepo.findById.mockResolvedValue(createBooking())
+      mockPaymentRepo.findByBookingId.mockResolvedValue(createPayment({
+        status: 'refunded', stripe_payment_intent_id: 'pi_first', refund_amount,
+      }))
+      await expect(paymentService.createSetupIntent('booking-123', 'user-123'))
+        .rejects.toThrow('The previous payment has not been fully refunded')
+      expect(stripe.setupIntents.create).not.toHaveBeenCalled()
+      expect(mockPaymentRepo.update).not.toHaveBeenCalled()
+    })
+
     it('should update existing pending payment instead of creating new one', async () => {
       const booking = createBooking()
       const existingPayment = createPayment({ status: 'pending' })
@@ -350,6 +361,9 @@ describe('PaymentService - SetupIntent Flow', () => {
 
       expect(mockPaymentRepo.update).toHaveBeenCalledWith('payment-123', {
         stripe_setup_intent_id: 'seti_789',
+        stripe_payment_intent_id: null,
+        refunded_at: null,
+        refund_amount: null,
         status: 'authorized',
       })
       expect(mockPaymentRepo.create).not.toHaveBeenCalled()

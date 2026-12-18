@@ -117,6 +117,18 @@ describe('PaymentService.createCheckoutSession', () => {
     mockBookingRepo = (paymentService as unknown as { bookingRepo: jest.Mocked<BookingRepository> }).bookingRepo
   })
 
+  it.each([20, undefined])('keeps the prior intent when the refund amount is %s', async refund_amount => {
+    mockBookingRepo.findById.mockResolvedValue(createBooking())
+    mockPaymentRepo.findByBookingId.mockResolvedValue(createPayment({
+      status: 'refunded', stripe_payment_intent_id: 'pi_first', refund_amount,
+    }))
+    mockSupabaseLookups({ venue: createVenue() })
+    await expect(paymentService.createCheckoutSession('booking-123', 'renter-123', 'https://example.com'))
+      .rejects.toThrow('The previous payment has not been fully refunded')
+    expect(stripe.checkout.sessions.create).not.toHaveBeenCalled()
+    expect(mockPaymentRepo.update).not.toHaveBeenCalled()
+  })
+
   it('allows venue owner to create checkout session for a booking they do not rent', async () => {
     const booking = createBooking({ renter_id: 'renter-456' })
     const venue = createVenue({ owner_id: 'owner-123' })

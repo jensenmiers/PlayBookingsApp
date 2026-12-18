@@ -47,6 +47,23 @@ export interface CapturePaymentResult {
   status: 'paid' | 'failed'
 }
 
+function assertPaymentCanBeReplaced(payment: Payment | null) {
+  if (payment?.status === 'paid') {
+    throw badRequest('This booking has already been paid')
+  }
+  if (payment?.status === 'refunded' && (payment.refund_amount == null || payment.refund_amount < payment.amount)) {
+    throw badRequest('The previous payment has not been fully refunded')
+  }
+}
+
+// Refund totals belong to a Stripe intent, even when the booking reuses its payment row.
+function paymentIntentFields(payment: Payment, intentId: string | null) {
+  return {
+    stripe_payment_intent_id: intentId,
+    ...(payment.stripe_payment_intent_id !== intentId ? { refund_amount: null, refunded_at: null } : {}),
+  }
+}
+
 export class PaymentService {
   private paymentRepo = new PaymentRepository()
   private bookingRepo = new BookingRepository()
@@ -178,9 +195,7 @@ export class PaymentService {
 
     // Check if already paid
     const existingPayment = await this.paymentRepo.findByBookingId(bookingId)
-    if (existingPayment?.status === 'paid') {
-      throw badRequest('This booking has already been paid')
-    }
+    assertPaymentCanBeReplaced(existingPayment)
 
     // Check if booking is ready for payment
     this.assertBookingReadyForPayment(booking, venue)
@@ -220,7 +235,9 @@ export class PaymentService {
     let payment: Payment
     if (existingPayment) {
       payment = await this.paymentRepo.update(existingPayment.id, {
-        stripe_payment_intent_id: session.payment_intent as string,
+        ...paymentIntentFields(existingPayment, typeof session.payment_intent === 'string'
+          ? session.payment_intent
+          : session.payment_intent?.id ?? null),
         status: 'pending',
       })
     } else {
@@ -272,9 +289,7 @@ export class PaymentService {
 
     // Check if already paid
     const existingPayment = await this.paymentRepo.findByBookingId(bookingId)
-    if (existingPayment?.status === 'paid') {
-      throw badRequest('This booking has already been paid')
-    }
+    assertPaymentCanBeReplaced(existingPayment)
 
     // Check if booking is ready for payment
     this.assertBookingReadyForPayment(booking, venue)
@@ -301,7 +316,7 @@ export class PaymentService {
     let payment: Payment
     if (existingPayment) {
       payment = await this.paymentRepo.update(existingPayment.id, {
-        stripe_payment_intent_id: paymentIntent.id,
+        ...paymentIntentFields(existingPayment, paymentIntent.id),
         status: 'pending',
       })
     } else {
@@ -354,9 +369,7 @@ export class PaymentService {
 
     // Check if already paid or authorized
     const existingPayment = await this.paymentRepo.findByBookingId(bookingId)
-    if (existingPayment?.status === 'paid') {
-      throw badRequest('This booking has already been paid')
-    }
+    assertPaymentCanBeReplaced(existingPayment)
     if (existingPayment?.status === 'authorized') {
       throw badRequest('Payment has already been authorized for this booking')
     }
@@ -385,6 +398,7 @@ export class PaymentService {
     let payment: Payment
     if (existingPayment) {
       payment = await this.paymentRepo.update(existingPayment.id, {
+        ...paymentIntentFields(existingPayment, null),
         stripe_setup_intent_id: setupIntent.id,
         status: 'authorized',
       })
@@ -473,7 +487,7 @@ export class PaymentService {
     if (paymentIntent.status === 'succeeded') {
       // Update payment record
       const updatedPayment = await this.paymentRepo.update(payment.id, {
-        stripe_payment_intent_id: paymentIntent.id,
+        ...paymentIntentFields(payment, paymentIntent.id),
         status: 'paid',
         paid_at: new Date().toISOString(),
       })
@@ -509,7 +523,7 @@ export class PaymentService {
     } else {
       // Payment failed
       await this.paymentRepo.update(payment.id, {
-        stripe_payment_intent_id: paymentIntent.id,
+        ...paymentIntentFields(payment, paymentIntent.id),
         status: 'failed',
       })
 
@@ -573,12 +587,15 @@ export class PaymentService {
       throw notFound('Payment not found for this transaction')
     }
 
-    const paidPayment = payment.status === 'paid'
+    // A delayed Checkout event can find a different intent via booking metadata.
+    // A new checkout resets the row to pending before its success event arrives.
+    const alreadyRefunded = payment.status === 'refunded'
+    const paidPayment = payment.status === 'paid' || alreadyRefunded
       ? payment
       : await this.paymentRepo.update(payment.id, {
           status: 'paid',
           paid_at: new Date().toISOString(),
-          stripe_payment_intent_id: paymentIntentId,
+          ...paymentIntentFields(payment, paymentIntentId),
         })
 
     const existingBooking = await this.bookingRepo.findById(payment.booking_id)
@@ -586,6 +603,10 @@ export class PaymentService {
       throw new BookingConfirmationEmailDataError(
         `Booking not found for paid payment ${payment.id}`
       )
+    }
+
+    if (alreadyRefunded) {
+      return { payment, booking: existingBooking }
     }
 
     // Reconcile a partial prior attempt without reversing terminal states.

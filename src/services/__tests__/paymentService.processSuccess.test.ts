@@ -158,6 +158,18 @@ describe('PaymentService.processPaymentSuccess', () => {
     expect(stripe.checkout.sessions.retrieve).not.toHaveBeenCalled()
   })
 
+  it('preserves a refund when success is replayed for the same intent', async () => {
+    const payment = createPayment({ status: 'refunded', refund_amount: 100 })
+    mockPaymentRepo.findByStripePaymentIntentId.mockResolvedValue(payment)
+    mockBookingRepo.findById.mockResolvedValue(createBooking())
+
+    const result = await paymentService.processPaymentSuccess('pi_test_123')
+
+    expect(mockPaymentRepo.update).not.toHaveBeenCalled()
+    expect(result.payment).toEqual(payment)
+    expect(mockBookingConfirmationEmailService.sendIfNeeded).not.toHaveBeenCalled()
+  })
+
   it('should return existing payment/booking when already paid (idempotency)', async () => {
     const paidPayment = createPayment({ status: 'paid' })
     const confirmedBooking = createBooking({ status: 'confirmed' })

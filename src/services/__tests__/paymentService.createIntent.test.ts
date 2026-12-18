@@ -223,9 +223,54 @@ describe('PaymentService.createPaymentIntent', () => {
 
     expect(mockPaymentRepo.update).toHaveBeenCalledWith('existing-pay-1', {
       stripe_payment_intent_id: 'pi_test_new',
+      refund_amount: null,
+      refunded_at: null,
       status: 'pending',
     })
     expect(mockPaymentRepo.create).not.toHaveBeenCalled()
+  })
+
+  it.each([20, undefined])('keeps the prior intent when the refund amount is %s', async refund_amount => {
+    mockBookingRepo.findById.mockResolvedValue(createBooking())
+    mockPaymentRepo.findByBookingId.mockResolvedValue(createPayment({
+      status: 'refunded', stripe_payment_intent_id: 'pi_first', refund_amount,
+    }))
+    mockSupabaseLookups({ venue: createVenue() })
+    await expect(paymentService.createPaymentIntent('booking-123', 'user-123'))
+      .rejects.toThrow('The previous payment has not been fully refunded')
+    expect(stripe.paymentIntents.create).not.toHaveBeenCalled()
+    expect(mockPaymentRepo.update).not.toHaveBeenCalled()
+  })
+
+  it('accepts equal full refunds on successive intents sharing one payment row', async () => {
+    const payment = createPayment({ status: 'paid', stripe_payment_intent_id: 'pi_first' })
+    mockBookingRepo.findById.mockResolvedValue(createBooking())
+    mockPaymentRepo.findByBookingId.mockResolvedValue(payment)
+    mockPaymentRepo.update.mockImplementation(async (_, updates) => Object.assign(payment, updates))
+    mockPaymentRepo.recordRefundTotal.mockImplementation(async (intentId, total) => {
+      if (payment.stripe_payment_intent_id === intentId && (payment.refund_amount ?? 0) < total) {
+        payment.status = 'refunded'
+        payment.refund_amount = total
+        payment.refunded_at = '2026-01-01T00:00:00Z'
+      }
+    })
+    mockSupabaseLookups({ venue: createVenue() })
+    ;(stripe.paymentIntents.create as jest.Mock).mockResolvedValue({
+      id: 'pi_second', client_secret: 'pi_second_secret',
+    })
+
+    await paymentService.processRefundWebhook('pi_first', 10000)
+    expect(payment).toMatchObject({ status: 'refunded', refund_amount: 100 })
+    await paymentService.createPaymentIntent('booking-123', 'user-123')
+    expect(payment).toMatchObject({
+      stripe_payment_intent_id: 'pi_second', status: 'pending', refund_amount: null, refunded_at: null,
+    })
+
+    payment.status = 'paid'
+    await paymentService.processRefundWebhook('pi_first', 10000)
+    expect(payment.status).toBe('paid')
+    await paymentService.processRefundWebhook('pi_second', 10000)
+    expect(payment).toMatchObject({ status: 'refunded', refund_amount: 100 })
   })
 
   it('should throw "Booking not found" when booking does not exist', async () => {
