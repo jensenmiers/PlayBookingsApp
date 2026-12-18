@@ -1272,6 +1272,32 @@ describe('SuperAdminVenueConfigPage', () => {
       expect(await screen.findByText('Request declined')).toBeInTheDocument()
     })
 
+    it('cancels an upcoming confirmed booking with a reason', async () => {
+      mockDecideRequest.mockResolvedValue({ success: true, error: null, message: 'Booking cancelled' })
+      mockUseAdminVenueBookings.mockReturnValue({
+        loading: false,
+        error: null,
+        refetch: mockBookingsRefetch,
+        approveInsurance: mockApproveInsurance,
+        decideRequest: mockDecideRequest,
+        data: [{ ...requestBooking, status: 'confirmed' }],
+      } as any)
+      await openBookingsTab()
+
+      expect(screen.queryByRole('button', { name: 'Confirm' })).not.toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel booking' }))
+      fireEvent.change(screen.getByLabelText(/reason for the renter/i), {
+        target: { value: 'Gym floor repairs' },
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Send cancellation' }))
+
+      await waitFor(() => {
+        expect(mockDecideRequest).toHaveBeenCalledWith('booking-request', 'cancel', 'Gym floor repairs')
+        expect(mockBookingsRefetch).toHaveBeenCalled()
+      })
+      expect(await screen.findByText('Booking cancelled')).toBeInTheDocument()
+    })
+
     it('shows the error and keeps the buttons when a decision fails', async () => {
       mockDecideRequest.mockResolvedValue({ success: false, error: 'This request was already answered', message: null })
       await openBookingsTab()

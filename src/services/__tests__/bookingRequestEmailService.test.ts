@@ -88,7 +88,7 @@ describe('BookingRequestEmailService', () => {
     expect(receiptPayload.replyTo).toBe('jensen@playbookings.com')
     expect(receiptPayload.text).toContain("You're not booked yet")
     expect(receiptPayload.text).toContain('within 24 hours')
-    expect(receiptPayload.text).toContain('$120.00')
+    expect(receiptPayload.text).toContain('$120.00 (no payment taken)')
     expect(receiptPayload.subject).toBe('Request received: First Presbyterian Church of Hollywood, Saturday, November 28, 2026')
     expect(receiptPayload.text).toContain('Date: Saturday, November 28, 2026')
     expect(receiptOptions).toEqual({ idempotencyKey: 'booking-request-receipt/booking-1' })
@@ -125,6 +125,7 @@ describe('BookingRequestEmailService', () => {
     expect(payload.bcc).toEqual(['jensen@playbookings.com', 'jensenmiers@gmail.com'])
     expect(payload.subject).toBe('Not available: First Presbyterian Church of Hollywood, Saturday, November 28, 2026')
     expect(payload.text).toContain('Date: Saturday, November 28, 2026')
+    expect(payload.text).toContain('$120.00 (no payment taken)')
     expect(payload.text).toContain('The gym has a church event that morning.')
     expect(options).toEqual({ idempotencyKey: 'booking-request-declined/booking-1' })
   })
@@ -194,5 +195,23 @@ describe('BookingRequestEmailService', () => {
 
     await expect(service.sendRequestReceived('booking-1')).rejects.toThrow('RESEND_API_KEY')
     expect(send).not.toHaveBeenCalled()
+  })
+
+  it('tells the renter a confirmed booking was cancelled by the venue, with the reason', async () => {
+    const { service, send } = setup()
+
+    await service.sendDeclined('booking-1', 'Gym floor repairs', { wasConfirmed: true })
+
+    const [payload, options] = send.mock.calls[0]
+    expect(payload.to).toEqual(['renter@example.com'])
+    expect(payload.bcc).toEqual(['jensen@playbookings.com', 'jensenmiers@gmail.com'])
+    expect(payload.subject).toBe('Booking cancelled: First Presbyterian Church of Hollywood, Saturday, November 28, 2026')
+    expect(payload.text).toContain(
+      'Sorry, First Presbyterian Church of Hollywood can no longer host your booking, so it is cancelled.'
+    )
+    expect(payload.text).toContain('Note from the venue: Gym floor repairs')
+    expect(payload.text).toContain('Estimated total: $120.00')
+    expect(payload.text).not.toMatch(/no payment taken/i)
+    expect(options).toEqual({ idempotencyKey: 'booking-request-cancelled-by-venue/booking-1' })
   })
 })

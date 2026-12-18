@@ -333,6 +333,17 @@ describe('PaymentService - SetupIntent Flow', () => {
       expect(stripe.setupIntents.create).not.toHaveBeenCalled()
     })
 
+    it.each([20, undefined])('keeps the prior intent when the refund amount is %s', async refund_amount => {
+      mockBookingRepo.findById.mockResolvedValue(createBooking())
+      mockPaymentRepo.findByBookingId.mockResolvedValue(createPayment({
+        status: 'refunded', stripe_payment_intent_id: 'pi_first', refund_amount,
+      }))
+      await expect(paymentService.createSetupIntent('booking-123', 'user-123'))
+        .rejects.toThrow('The previous payment has not been fully refunded')
+      expect(stripe.setupIntents.create).not.toHaveBeenCalled()
+      expect(mockPaymentRepo.updateIfCurrent).not.toHaveBeenCalled()
+    })
+
     it('should update existing pending payment instead of creating new one', async () => {
       const booking = createBooking()
       const existingPayment = createPayment({ status: 'pending' })
@@ -340,7 +351,7 @@ describe('PaymentService - SetupIntent Flow', () => {
 
       mockBookingRepo.findById = jest.fn().mockResolvedValue(booking)
       mockPaymentRepo.findByBookingId = jest.fn().mockResolvedValue(existingPayment)
-      mockPaymentRepo.update = jest.fn().mockResolvedValue(updatedPayment)
+      mockPaymentRepo.updateIfCurrent = jest.fn().mockResolvedValue(updatedPayment)
       ;(stripe.setupIntents.create as jest.Mock).mockResolvedValue({
         id: 'seti_789',
         client_secret: 'seti_789_secret',
@@ -348,8 +359,12 @@ describe('PaymentService - SetupIntent Flow', () => {
 
       await paymentService.createSetupIntent('booking-123', 'user-123')
 
-      expect(mockPaymentRepo.update).toHaveBeenCalledWith('payment-123', {
+      expect(mockPaymentRepo.updateIfCurrent).toHaveBeenCalledWith(existingPayment, {
         stripe_setup_intent_id: 'seti_789',
+        stripe_payment_intent_id: null,
+        refunded_at: null,
+        stripe_checkout_session_id: null,
+        refund_amount: null,
         status: 'authorized',
       })
       expect(mockPaymentRepo.create).not.toHaveBeenCalled()
@@ -368,7 +383,7 @@ describe('PaymentService - SetupIntent Flow', () => {
       mockPaymentRepo.findByBookingId = jest.fn().mockResolvedValue(payment)
       mockPaymentRepo.update = jest.fn().mockResolvedValue({ ...payment, status: 'paid' })
       mockBookingRepo.findById = jest.fn().mockResolvedValue(booking)
-      mockBookingRepo.update = jest.fn().mockResolvedValue({ ...booking, status: 'confirmed' })
+      mockBookingRepo.confirmIfCurrentPaymentPaid.mockResolvedValue({ ...booking, status: 'confirmed' })
       ;(stripe.setupIntents.retrieve as jest.Mock).mockResolvedValue({
         payment_method: 'pm_123',
       })
@@ -385,6 +400,22 @@ describe('PaymentService - SetupIntent Flow', () => {
       expect(mockBookingConfirmationEmailService.sendIfNeeded).toHaveBeenCalledWith('booking-123')
     })
 
+    it('skips confirmation email when a refund wins after the capture write', async () => {
+      const payment = createPayment({ status: 'authorized', stripe_setup_intent_id: 'seti_123' })
+      mockPaymentRepo.findByBookingId.mockResolvedValue(payment)
+      mockPaymentRepo.update.mockResolvedValue({ ...payment, status: 'paid' })
+      mockBookingRepo.findById.mockResolvedValue(createBooking())
+      mockBookingRepo.confirmIfCurrentPaymentPaid.mockResolvedValue(null)
+      ;(stripe.setupIntents.retrieve as jest.Mock).mockResolvedValue({ payment_method: 'pm_123' })
+      ;(stripe.paymentIntents.create as jest.Mock).mockResolvedValue({ id: 'pi_123', status: 'succeeded' })
+
+      await paymentService.capturePayment('booking-123', 'owner-123')
+
+      expect(mockBookingRepo.confirmIfCurrentPaymentPaid).toHaveBeenCalledWith('booking-123', payment.id, 'pi_123')
+      expect(mockBookingRepo.update).not.toHaveBeenCalled()
+      expect(mockBookingConfirmationEmailService.sendIfNeeded).not.toHaveBeenCalled()
+    })
+
     it('should update payment status from authorized to paid', async () => {
       const payment = createPayment({
         status: 'authorized',
@@ -395,7 +426,7 @@ describe('PaymentService - SetupIntent Flow', () => {
       mockPaymentRepo.findByBookingId = jest.fn().mockResolvedValue(payment)
       mockPaymentRepo.update = jest.fn().mockResolvedValue({ ...payment, status: 'paid' })
       mockBookingRepo.findById = jest.fn().mockResolvedValue(booking)
-      mockBookingRepo.update = jest.fn().mockResolvedValue({ ...booking, status: 'confirmed' })
+      mockBookingRepo.confirmIfCurrentPaymentPaid.mockResolvedValue({ ...booking, status: 'confirmed' })
       ;(stripe.setupIntents.retrieve as jest.Mock).mockResolvedValue({
         payment_method: 'pm_123',
       })
@@ -422,7 +453,7 @@ describe('PaymentService - SetupIntent Flow', () => {
       mockPaymentRepo.findByBookingId = jest.fn().mockResolvedValue(payment)
       mockPaymentRepo.update = jest.fn().mockResolvedValue({ ...payment, status: 'paid' })
       mockBookingRepo.findById = jest.fn().mockResolvedValue(booking)
-      mockBookingRepo.update = jest.fn().mockResolvedValue({ ...booking, status: 'confirmed' })
+      mockBookingRepo.confirmIfCurrentPaymentPaid.mockResolvedValue({ ...booking, status: 'confirmed' })
       ;(stripe.setupIntents.retrieve as jest.Mock).mockResolvedValue({
         payment_method: 'pm_123',
       })
@@ -433,9 +464,7 @@ describe('PaymentService - SetupIntent Flow', () => {
 
       await paymentService.capturePayment('booking-123', 'owner-123')
 
-      expect(mockBookingRepo.update).toHaveBeenCalledWith('booking-123', {
-        status: 'confirmed',
-      })
+      expect(mockBookingRepo.confirmIfCurrentPaymentPaid).toHaveBeenCalledWith('booking-123', 'payment-123', 'pi_123')
     })
 
     it('keeps the successful capture result when email delivery fails', async () => {
@@ -450,7 +479,7 @@ describe('PaymentService - SetupIntent Flow', () => {
       mockPaymentRepo.findByBookingId = jest.fn().mockResolvedValue(payment)
       mockPaymentRepo.update = jest.fn().mockResolvedValue({ ...payment, status: 'paid' })
       mockBookingRepo.findById = jest.fn().mockResolvedValue(booking)
-      mockBookingRepo.update = jest.fn().mockResolvedValue({ ...booking, status: 'confirmed' })
+      mockBookingRepo.confirmIfCurrentPaymentPaid.mockResolvedValue({ ...booking, status: 'confirmed' })
       mockBookingConfirmationEmailService.sendIfNeeded.mockRejectedValue(
         new Error('Resend unavailable')
       )
@@ -509,10 +538,8 @@ describe('PaymentService - SetupIntent Flow', () => {
 
       mockPaymentRepo.findByBookingId = jest.fn().mockResolvedValue(payment)
       mockPaymentRepo.update = jest.fn().mockResolvedValue({ ...payment, status: 'paid' })
-      mockBookingRepo.findById = jest
-        .fn()
-        .mockResolvedValueOnce(pendingBooking)
-        .mockResolvedValueOnce(cancelledBooking)
+      mockBookingRepo.findById.mockResolvedValueOnce(pendingBooking)
+      mockBookingRepo.confirmIfCurrentPaymentPaid.mockResolvedValue(cancelledBooking)
       mockBookingRepo.update = jest.fn()
       ;(stripe.setupIntents.retrieve as jest.Mock).mockResolvedValue({
         payment_method: 'pm_123',
