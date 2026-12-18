@@ -441,6 +441,10 @@ export class BookingService {
       updated as unknown as Record<string, unknown>
     )
 
+    if (booking.renter_id === userId && (booking.status === 'pending' || booking.status === 'confirmed')) {
+      await this.emailRequestCancellation(booking)
+    }
+
     // Process refund if applicable
     let refundResult: { refundId: string; amount: number } | null = null
     
@@ -459,6 +463,31 @@ export class BookingService {
       refundIssued: refundResult !== null,
       refundAmount: refundResult?.amount,
       refundId: refundResult?.refundId,
+    }
+  }
+
+  /**
+   * Request-to-book venues are coordinated offline, so nobody learns of a renter's
+   * cancellation unless we email it. The cancellation stands even if the email fails.
+   */
+  private async emailRequestCancellation(booking: Booking): Promise<void> {
+    try {
+      const supabase = await createClient()
+      const { data: venue, error } = await supabase
+        .from('venues')
+        .select('booking_mode, instant_booking')
+        .eq('id', booking.venue_id)
+        .single()
+      if (error) {
+        throw new Error(`Failed to load venue: ${error.message}`)
+      }
+      if (resolveVenueBookingMode(venue) !== 'request_to_book') return
+
+      await this.bookingRequestEmailService.sendCancelledByRenter(booking.id, {
+        wasConfirmed: booking.status === 'confirmed',
+      })
+    } catch (error) {
+      console.error('Booking cancellation emails failed', error)
     }
   }
 
