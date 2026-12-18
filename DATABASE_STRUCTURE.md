@@ -5,22 +5,24 @@ It is intentionally not a column-by-column reference.
 
 ## Known Gaps
 
-- Last verified: 2026-11-29 (America/Los_Angeles)
+- Last verified: 2026-12-17 (America/Los_Angeles)
 - Verification sources:
-  - Live table existence checks with service-role Supabase queries
+  - Live table, column, trigger and migration-history checks with read-only Supabase queries
   - SQL migrations in `supabase/migrations`
   - Runtime usage in `src/services`, `src/app/api`, and `src/types`
 - Gap: column-level, trigger, and function introspection is limited because helper RPCs (`get_table_structure`, `get_all_triggers`, `get_all_functions`) are not installed in the current Supabase project.
+- Migration history: every repo migration is recorded in production's `supabase_migrations.schema_migrations`. Versions of migrations applied through the Supabase MCP/dashboard are apply-time timestamps, so they don't always match repo filenames. Version `20260721000100` (repo file `include_open_gym_in_next_available`) is recorded under the name `add_venue_access_capability_flags`.
 - Gap: this document describes architecture and ownership boundaries, not every constraint/index/default.
 
 ## Automated Snapshot (Generated)
 
 <!-- AUTO-SNAPSHOT:DB:START -->
-- Generated at: 2026-11-29 (America/Los_Angeles)
-- Latest migration in repo: `20261125000100_protect_users_privileged_columns.sql` (62 total)
+- Generated at: 2026-12-17 (America/Los_Angeles)
+- Latest migration in repo: `20261218043647_confirm_current_paid_booking.sql` (65 total)
+- Latest migration applied in production: `confirm_current_paid_booking` (65 recorded, matching the 65 repo migrations)
 - Distinct tables referenced in app code via `.from()`: 22
 - App tables referenced in app code: `audit_logs`, `auth_oauth_states`, `availability`, `bookings`, `drop_in_template_sync_queue`, `external_availability_blocks`, `payments`, `recurring_bookings`, `regular_template_sync_queue`, `slot_instance_pricing`, `slot_instances`, `slot_interactions`, `slot_modal_content`, `slot_templates`, `users`, `venue_admin_configs`, `venue_availability_publish_states`, `venue_calendar_integrations`, `venue_calendar_oauth_states`, `venue_calendar_tokens`, `venue_media`, `venues`
-- Live key-table check: 19/19 tables available
+- Live key-table check: 26/26 documented tables available
 <!-- AUTO-SNAPSHOT:DB:END -->
 
 ## Current Model (By Domain)
@@ -115,9 +117,9 @@ It is intentionally not a column-by-column reference.
 
 ## Operational Notes
 
-- Apply `20261218043647_confirm_current_paid_booking.sql` before deploying the payment confirmation code. The function is restricted to the service role.
+- `20261218043647_confirm_current_paid_booking.sql` is applied in production. Only the service role can execute the function; `anon` and `authenticated` cannot.
 
-- Apply `20261218000100_bind_payment_checkout_session.sql` before deploying the Checkout webhook changes. Drain or reconcile open legacy Checkout sessions before cutover. A session created before this column existed cannot be matched safely by booking ID alone when its payment intent is still unknown.
+- `20261218000100_bind_payment_checkout_session.sql` is applied in production. Drain or reconcile open legacy Checkout sessions before cutover. A session created before this column existed cannot be matched safely by booking ID alone when its payment intent is still unknown.
 
 - `slot_instances` is generated output, not canonical authoring input.
 - Canonical schedule intent lives in:
