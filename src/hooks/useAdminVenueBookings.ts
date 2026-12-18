@@ -79,7 +79,7 @@ export function useAdminVenueBookings(venueId: string | null) {
 
   const decideRequest = useCallback(async (
     bookingId: string,
-    decision: 'confirm' | 'decline',
+    decision: 'confirm' | 'decline' | 'cancel',
     reason?: string
   ): Promise<{ success: boolean; error: string | null; message: string | null }> => {
     if (!venueId) {
@@ -88,11 +88,14 @@ export function useAdminVenueBookings(venueId: string | null) {
 
     try {
       const response = await fetch(
-        `/api/admin/venues/${venueId}/bookings/${bookingId}/${decision}-request`,
+        `/api/admin/venues/${venueId}/bookings/${bookingId}/${decision === 'cancel' ? 'decline' : decision}-request`,
         {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(decision === 'decline' && reason?.trim() ? { reason: reason.trim() } : {}),
+          body: JSON.stringify({
+            cancelConfirmed: decision === 'cancel' ? true : undefined,
+            reason: decision !== 'confirm' ? reason?.trim() || undefined : undefined,
+          }),
         }
       )
       const result = await response.json()

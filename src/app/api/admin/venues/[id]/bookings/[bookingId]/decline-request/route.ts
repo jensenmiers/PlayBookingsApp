@@ -9,6 +9,7 @@ import type { ApiResponse } from '@/types/api'
 type RouteContext = { params: Promise<{ id: string; bookingId: string }> }
 
 const declineSchema = z.object({
+  cancelConfirmed: z.boolean().optional(),
   reason: z.string().trim().max(500).optional(),
 })
 
@@ -29,6 +30,9 @@ export async function POST(request: Request, context: RouteContext): Promise<Res
     }
     const parsed = declineSchema.safeParse(body)
     if (!parsed.success) {
+      if (parsed.error.issues.some(issue => issue.path[0] === 'cancelConfirmed')) {
+        throw badRequest('cancelConfirmed must be a boolean')
+      }
       throw badRequest('Reason must be 500 characters or fewer')
     }
 
@@ -37,18 +41,21 @@ export async function POST(request: Request, context: RouteContext): Promise<Res
       bookingId,
       adminUserId: auth.userId,
       reason: parsed.data.reason,
+      cancelConfirmed: parsed.data.cancelConfirmed,
     })
 
     captureAfterResponse({
       distinctId: auth.userId,
       event: 'booking_request_declined',
-      properties: { venue_id: venueId, booking_id: bookingId },
+      properties: { venue_id: venueId, booking_id: bookingId, was_confirmed: result.previousStatus === 'confirmed' },
     })
+
+    const done = result.previousStatus === 'confirmed' ? 'Booking cancelled' : 'Request declined'
 
     const response: ApiResponse<BookingRequestDecisionResult> = {
       success: true,
       data: result,
-      message: result.emailSent ? 'Request declined' : 'Request declined, but the email was not sent',
+      message: result.emailSent ? done : `${done}, but the email was not sent`,
     }
     return Response.json(response)
   } catch (error) {

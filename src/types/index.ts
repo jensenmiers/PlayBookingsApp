@@ -193,6 +193,7 @@ export interface Payment {
   booking_id: string
   renter_id: string
   venue_id: string
+  stripe_checkout_session_id?: string | null
   stripe_payment_intent_id?: string
   stripe_setup_intent_id?: string
   stripe_transfer_id?: string

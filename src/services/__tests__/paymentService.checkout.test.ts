@@ -14,6 +14,8 @@ jest.mock('@/lib/stripe', () => ({
     checkout: {
       sessions: {
         create: jest.fn(),
+        retrieve: jest.fn(),
+        list: jest.fn(),
       },
     },
   },
@@ -117,6 +119,18 @@ describe('PaymentService.createCheckoutSession', () => {
     mockBookingRepo = (paymentService as unknown as { bookingRepo: jest.Mocked<BookingRepository> }).bookingRepo
   })
 
+  it.each([20, undefined])('keeps the prior intent when the refund amount is %s', async refund_amount => {
+    mockBookingRepo.findById.mockResolvedValue(createBooking())
+    mockPaymentRepo.findByBookingId.mockResolvedValue(createPayment({
+      status: 'refunded', stripe_payment_intent_id: 'pi_first', refund_amount,
+    }))
+    mockSupabaseLookups({ venue: createVenue() })
+    await expect(paymentService.createCheckoutSession('booking-123', 'renter-123', 'https://example.com'))
+      .rejects.toThrow('The previous payment has not been fully refunded')
+    expect(stripe.checkout.sessions.create).not.toHaveBeenCalled()
+    expect(mockPaymentRepo.update).not.toHaveBeenCalled()
+  })
+
   it('allows venue owner to create checkout session for a booking they do not rent', async () => {
     const booking = createBooking({ renter_id: 'renter-456' })
     const venue = createVenue({ owner_id: 'owner-123' })
@@ -133,16 +147,87 @@ describe('PaymentService.createCheckoutSession', () => {
     })
 
     const result = await paymentService.createCheckoutSession(
-      'booking-123',
+      'BOOKING-123',
       'owner-123',
       'https://example.com'
     )
 
+    expect(stripe.checkout.sessions.create).toHaveBeenCalledWith(expect.objectContaining({
+      metadata: expect.objectContaining({ booking_id: 'booking-123' }),
+      cancel_url: 'https://example.com/booking/cancelled?booking_id=booking-123',
+    }), {
+      idempotencyKey: 'checkout:booking-123:first',
+    })
+    expect(mockPaymentRepo.create).toHaveBeenCalledWith(expect.objectContaining({
+      stripe_checkout_session_id: 'cs_test_123',
+    }))
     expect(result).toEqual({
       url: 'https://checkout.stripe.com/pay/cs_test_123',
       sessionId: 'cs_test_123',
       paymentId: 'payment-123',
     })
+  })
+
+  it.each(['open', 'complete'])('does not replace a still %s Checkout session', async status => {
+    mockBookingRepo.findById.mockResolvedValue(createBooking())
+    mockPaymentRepo.findByBookingId.mockResolvedValue(createPayment({ stripe_checkout_session_id: 'cs_A' }))
+    mockSupabaseLookups({ venue: createVenue() })
+    ;(stripe.checkout.sessions.retrieve as jest.Mock).mockResolvedValue({
+      id: 'cs_A', status, url: 'https://checkout.stripe.com/A',
+    })
+
+    const checkout = paymentService.createCheckoutSession('booking-123', 'renter-123', 'https://example.com')
+    if (status === 'open') {
+      await expect(checkout).resolves.toMatchObject({ sessionId: 'cs_A', url: 'https://checkout.stripe.com/A' })
+    } else {
+      await expect(checkout).rejects.toMatchObject({ statusCode: 409 })
+    }
+    expect(stripe.checkout.sessions.create).not.toHaveBeenCalled()
+    expect(mockPaymentRepo.update).not.toHaveBeenCalled()
+  })
+
+  it('does not return a replacement URL if another payment won the race', async () => {
+    mockBookingRepo.findById.mockResolvedValue(createBooking())
+    mockPaymentRepo.findByBookingId.mockResolvedValue(createPayment({ stripe_checkout_session_id: 'cs_old' }))
+    mockSupabaseLookups({ venue: createVenue() })
+    ;(stripe.checkout.sessions.retrieve as jest.Mock).mockResolvedValue({ status: 'expired' })
+    ;(stripe.checkout.sessions.create as jest.Mock).mockResolvedValue({ id: 'cs_new', url: 'new' })
+    mockPaymentRepo.updateIfCurrent.mockResolvedValue(null)
+
+    await expect(paymentService.createCheckoutSession('booking-123', 'renter-123', 'https://example.com'))
+      .rejects.toMatchObject({ statusCode: 409 })
+    expect(mockPaymentRepo.update).not.toHaveBeenCalled()
+  })
+
+  it('binds a refund via the exact session before Checkout success supplies the intent', async () => {
+    mockPaymentRepo.recordRefundTotal.mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+    ;(stripe.checkout.sessions.list as jest.Mock).mockResolvedValue({ data: [{ id: 'cs_A' }] })
+
+    await paymentService.processRefundWebhook('pi_A', 2500)
+    expect(stripe.checkout.sessions.list).toHaveBeenCalledWith({ payment_intent: 'pi_A', limit: 1 })
+    expect(mockPaymentRepo.recordRefundTotal).toHaveBeenLastCalledWith('pi_A', 25, 'cs_A')
+  })
+
+  it('propagates unmatched refunds for Stripe retry', async () => {
+    mockPaymentRepo.recordRefundTotal.mockResolvedValue(false)
+    ;(stripe.checkout.sessions.list as jest.Mock).mockResolvedValue({ data: [] })
+
+    await expect(paymentService.processRefundWebhook('pi_unknown', 2500)).rejects.toThrow('Unmatched refund')
+  })
+
+  it('replaces the stored Checkout session before Stripe assigns an intent', async () => {
+    mockBookingRepo.findById.mockResolvedValue(createBooking())
+    mockPaymentRepo.findByBookingId.mockResolvedValue(createPayment({ stripe_checkout_session_id: 'cs_old' }))
+    mockPaymentRepo.updateIfCurrent.mockResolvedValue(createPayment())
+    ;(stripe.checkout.sessions.retrieve as jest.Mock).mockResolvedValue({ status: 'expired' })
+    mockSupabaseLookups({ venue: createVenue() })
+    ;(stripe.checkout.sessions.create as jest.Mock).mockResolvedValue({ id: 'cs_new', payment_intent: null, url: 'new' })
+
+    await paymentService.createCheckoutSession('booking-123', 'renter-123', 'https://example.com')
+
+    expect(mockPaymentRepo.updateIfCurrent).toHaveBeenCalledWith(expect.objectContaining({ id: 'payment-123' }), expect.objectContaining({
+      stripe_checkout_session_id: 'cs_new', stripe_payment_intent_id: null,
+    }))
   })
 
   it('rejects user who is not renter, venue owner, or admin', async () => {

@@ -94,6 +94,29 @@ describe('booking request decision routes', () => {
     })
   })
 
+  it('says the booking was cancelled when the declined booking was already confirmed', async () => {
+    mockDecline.mockResolvedValue({
+      booking: { id: 'booking-1', status: 'cancelled' },
+      previousStatus: 'confirmed',
+      emailSent: true,
+    })
+
+    const json = await (await declinePOST(post({ cancelConfirmed: true }), context)).json()
+
+    expect(mockDecline).toHaveBeenCalledWith(expect.objectContaining({ cancelConfirmed: true }))
+
+    expect(json.message).toBe('Booking cancelled')
+    expect(mockCapture).toHaveBeenCalledWith(expect.objectContaining({
+      event: 'booking_request_declined',
+      properties: expect.objectContaining({ was_confirmed: true }),
+    }))
+  })
+
+  it('rejects non-boolean cancellation intent', async () => {
+    expect((await declinePOST(post({ cancelConfirmed: 'true' }), context)).status).toBe(400)
+    expect(mockDecline).not.toHaveBeenCalled()
+  })
+
   it('declines without a body', async () => {
     mockDecline.mockResolvedValue({ booking: { id: 'booking-1', status: 'cancelled' }, emailSent: true })
 

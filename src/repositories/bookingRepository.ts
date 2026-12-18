@@ -2,6 +2,7 @@
  * Booking repository for data access
  */
 
+import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import type { Booking, RecurringBooking, BookingStatus, BookingWithVenue } from '@/types'
 import {
@@ -68,6 +69,29 @@ export class BookingRepository {
     }
 
     return data as Booking
+  }
+
+  // Only for verified Stripe events. The booking ID comes from the payment row.
+  async findForPaymentWebhook(id: string): Promise<Booking | null> {
+    const { data, error } = await createAdminClient()
+      .from('bookings')
+      .select('*')
+      .eq('id', id)
+      .maybeSingle()
+
+    if (error) throw new Error(`Failed to fetch booking: ${error.message}`)
+    return data as Booking | null
+  }
+
+  async confirmIfCurrentPaymentPaid(id: string, paymentId: string, intentId: string): Promise<Booking | null> {
+    const { data, error } = await createAdminClient()
+      .rpc('confirm_current_paid_booking', {
+        p_booking_id: id, p_payment_id: paymentId, p_intent_id: intentId,
+      })
+      .maybeSingle()
+
+    if (error) throw new Error(`Failed to confirm booking: ${error.message}`)
+    return data as Booking | null
   }
 
   /**
