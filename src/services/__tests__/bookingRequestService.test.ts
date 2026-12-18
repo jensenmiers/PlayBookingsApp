@@ -2,16 +2,35 @@ import { BookingRequestService } from '../bookingRequestService'
 
 type Row = Record<string, unknown>
 
+/** Applies the filters for real, so the overlap rules are tested and not just the calls. */
+function makeBookingsQuery(booking: Row | null, otherBookings: Row[]) {
+  let rows = otherBookings
+  const keep = (test: (row: Row) => boolean) => {
+    rows = rows.filter(test)
+    return query
+  }
+  const query = {
+    eq: (column: string, value: unknown) => keep((row) => row[column] === value),
+    lt: (column: string, value: string) => keep((row) => String(row[column]) < value),
+    gt: (column: string, value: string) => keep((row) => String(row[column]) > value),
+    limit: async (count: number) => ({ data: rows.slice(0, count), error: null }),
+    maybeSingle: async () => ({ data: booking, error: null }),
+  }
+  return query
+}
+
 function makeAdminClient({
   booking,
   venue = { booking_mode: 'request_to_book', instant_booking: false },
   updatedBooking,
   auditError = null,
+  otherBookings = [],
 }: {
   booking: Row | null
   venue?: Row | null
   updatedBooking?: Row | null
   auditError?: { message: string } | null
+  otherBookings?: Row[]
 }) {
   const bookingUpdate = jest.fn()
   const updateEqStatus = jest.fn()
@@ -20,11 +39,7 @@ function makeAdminClient({
   const from = jest.fn().mockImplementation((table: string) => {
     if (table === 'bookings') {
       return {
-        select: jest.fn().mockReturnValue({
-          eq: jest.fn().mockReturnValue({
-            maybeSingle: jest.fn().mockResolvedValue({ data: booking, error: null }),
-          }),
-        }),
+        select: jest.fn().mockImplementation(() => makeBookingsQuery(booking, otherBookings)),
         update: bookingUpdate.mockReturnValue({
           eq: jest.fn().mockReturnValue({
             eq: updateEqStatus.mockReturnValue({
@@ -61,6 +76,9 @@ const pendingBooking = {
   id: 'booking-1',
   venue_id: 'venue-1',
   renter_id: 'renter-1',
+  date: '2026-11-28',
+  start_time: '10:00:00',
+  end_time: '12:00:00',
   status: 'pending',
 }
 
@@ -190,6 +208,56 @@ describe('BookingRequestService', () => {
       service.confirm({ venueId: 'venue-1', bookingId: 'booking-1', adminUserId: 'admin-1' })
     ).rejects.toMatchObject({ statusCode: 409 })
     expect(admin.auditInsert).not.toHaveBeenCalled()
+  })
+
+  it('refuses to confirm a request that overlaps a confirmed booking, naming the clash', async () => {
+    const { service, admin, confirmationEmail } = setup({
+      booking: pendingBooking,
+      otherBookings: [
+        { ...pendingBooking, id: 'booking-2', status: 'confirmed', start_time: '11:00:00', end_time: '13:00:00' },
+      ],
+    })
+
+    await expect(
+      service.confirm({ venueId: 'venue-1', bookingId: 'booking-1', adminUserId: 'admin-1' })
+    ).rejects.toMatchObject({
+      statusCode: 409,
+      message: 'This time overlaps a confirmed booking, 11:00 AM–1:00 PM PT.',
+    })
+    expect(admin.bookingUpdate).not.toHaveBeenCalled()
+    expect(admin.auditInsert).not.toHaveBeenCalled()
+    expect(confirmationEmail.sendIfNeeded).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['ends when the request starts', { start_time: '08:00:00', end_time: '10:00:00' }],
+    ['starts when the request ends', { start_time: '12:00:00', end_time: '13:00:00' }],
+    ['is only pending', { status: 'pending' }],
+    ['is cancelled', { status: 'cancelled' }],
+    ['is on another date', { date: '2026-11-29' }],
+    ['is at another venue', { venue_id: 'venue-2' }],
+  ])('confirms when the other booking %s', async (_case, other) => {
+    const { service } = setup({
+      booking: pendingBooking,
+      updatedBooking: { ...pendingBooking, status: 'confirmed' },
+      otherBookings: [{ ...pendingBooking, id: 'booking-2', status: 'confirmed', ...other }],
+    })
+
+    const result = await service.confirm({ venueId: 'venue-1', bookingId: 'booking-1', adminUserId: 'admin-1' })
+
+    expect(result.booking.status).toBe('confirmed')
+  })
+
+  it('still declines a request that overlaps a confirmed booking', async () => {
+    const { service } = setup({
+      booking: pendingBooking,
+      updatedBooking: { ...pendingBooking, status: 'cancelled' },
+      otherBookings: [{ ...pendingBooking, id: 'booking-2', status: 'confirmed' }],
+    })
+
+    const result = await service.decline({ venueId: 'venue-1', bookingId: 'booking-1', adminUserId: 'admin-1' })
+
+    expect(result.booking.status).toBe('cancelled')
   })
 
   it('returns not found for a missing booking', async () => {

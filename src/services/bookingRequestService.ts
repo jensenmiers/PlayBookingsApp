@@ -1,5 +1,6 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { resolveVenueBookingMode } from '@/lib/booking-mode'
+import { formatBookingTimeRange } from '@/emails/booking-confirmation-email'
 import { badRequest, conflict, notFound } from '@/utils/errorHandling'
 import type { Booking } from '@/types'
 import { BookingConfirmationEmailService } from './bookingConfirmationEmailService'
@@ -8,7 +9,8 @@ import { BookingRequestEmailService } from './bookingRequestEmailService'
 /**
  * Super-admin answers to request-to-book requests, which are confirmed offline.
  * Confirm sets the booking to `confirmed`; decline sets it to `cancelled` and keeps
- * the reason in audit_logs. Bookings at venues that take payment are refused so the
+ * the reason in audit_logs. Confirm is refused when the time overlaps a booking that is
+ * already confirmed. Bookings at venues that take payment are refused so the
  * payment flow can never be skipped.
  */
 
@@ -85,6 +87,27 @@ export class BookingRequestService {
     }
     if (!venue || resolveVenueBookingMode(venue) !== 'request_to_book') {
       throw badRequest('Only request-to-book venues can be confirmed here')
+    }
+
+    if (decision === 'confirm') {
+      const { data: overlapping, error: overlapError } = await supabase
+        .from('bookings')
+        .select('start_time, end_time')
+        .eq('venue_id', venueId)
+        .eq('date', booking.date)
+        .eq('status', 'confirmed')
+        .lt('start_time', booking.end_time)
+        .gt('end_time', booking.start_time)
+        .limit(1)
+      if (overlapError) {
+        throw new Error(`Failed to check for overlapping bookings: ${overlapError.message}`)
+      }
+      const clash = overlapping?.[0]
+      if (clash) {
+        throw conflict(
+          `This time overlaps a confirmed booking, ${formatBookingTimeRange(clash.start_time, clash.end_time)}.`
+        )
+      }
     }
 
     const nextStatus = decision === 'confirm' ? 'confirmed' : 'cancelled'
