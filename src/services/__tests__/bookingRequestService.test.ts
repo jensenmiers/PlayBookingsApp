@@ -25,12 +25,16 @@ function makeAdminClient({
   updatedBooking,
   auditError = null,
   otherBookings = [],
+  payments = [],
+  paymentError = null,
 }: {
   booking: Row | null
   venue?: Row | null
   updatedBooking?: Row | null
   auditError?: { message: string } | null
   otherBookings?: Row[]
+  payments?: Row[]
+  paymentError?: { message: string } | null
 }) {
   const bookingUpdate = jest.fn()
   const updateEqStatus = jest.fn()
@@ -50,6 +54,16 @@ function makeAdminClient({
                 }),
               }),
             }),
+          }),
+        }),
+      }
+    }
+    if (table === 'payments') {
+      return {
+        select: () => ({
+          eq: async (column: string, value: string) => ({
+            data: payments.filter(row => row[column] === value),
+            error: paymentError,
           }),
         }),
       }
@@ -264,6 +278,66 @@ describe('BookingRequestService', () => {
     expect(result.booking.status).toBe('cancelled')
   })
 
+  const confirmedBooking = { ...pendingBooking, date: '2099-11-28', status: 'confirmed' }
+  const input = { venueId: 'venue-1', bookingId: 'booking-1', adminUserId: 'admin-1' }
+
+  it.each([
+    ['a stale decline after confirmation', confirmedBooking, {}],
+    ['a cancellation for a pending request', pendingBooking, { cancelConfirmed: true }],
+  ] as const)('rejects %s without side effects', async (_, booking, intent) => {
+    const { service, admin, requestEmail } = setup({ booking })
+
+    await expect(service.decline({ ...input, ...intent })).rejects.toMatchObject({ statusCode: 409 })
+    expect(admin.bookingUpdate).not.toHaveBeenCalled()
+    expect(admin.auditInsert).not.toHaveBeenCalled()
+    expect(requestEmail.sendDeclined).not.toHaveBeenCalled()
+  })
+
+  it.each(['paid', 'authorized', 'pending'])('blocks cancellation with a %s payment after a venue mode change', async status => {
+    const { service, admin, requestEmail } = setup({
+      booking: confirmedBooking,
+      payments: [{ booking_id: 'booking-1', status: 'failed' }, { booking_id: 'booking-1', status }],
+    })
+
+    await expect(service.decline({ ...input, cancelConfirmed: true })).rejects.toMatchObject({
+      statusCode: 409, message: expect.stringMatching(/payment/i),
+    })
+    expect(admin.bookingUpdate).not.toHaveBeenCalled()
+    expect(admin.auditInsert).not.toHaveBeenCalled()
+    expect(requestEmail.sendDeclined).not.toHaveBeenCalled()
+  })
+
+  it('blocks partially refunded bookings that still have a balance', async () => {
+    const { service, admin, requestEmail } = setup({
+      booking: confirmedBooking,
+      payments: [{ booking_id: 'booking-1', status: 'refunded', amount: 100, refund_amount: 20 }],
+    })
+
+    await expect(service.decline({ ...input, cancelConfirmed: true })).rejects.toMatchObject({ statusCode: 409 })
+    expect(admin.bookingUpdate).not.toHaveBeenCalled()
+    expect(requestEmail.sendDeclined).not.toHaveBeenCalled()
+  })
+
+  it('allows cancellation after a full refund', async () => {
+    const { service, admin } = setup({
+      booking: confirmedBooking,
+      payments: [{ booking_id: 'booking-1', status: 'refunded', amount: 100, refund_amount: 100 }],
+    })
+
+    await service.decline({ ...input, cancelConfirmed: true })
+    expect(admin.bookingUpdate).toHaveBeenCalledWith(expect.objectContaining({ status: 'cancelled' }))
+  })
+
+  it('does not cancel if payment verification fails', async () => {
+    const { service, admin, requestEmail } = setup({
+      booking: confirmedBooking, paymentError: { message: 'lookup failed' },
+    })
+
+    await expect(service.decline({ ...input, cancelConfirmed: true })).rejects.toThrow('lookup failed')
+    expect(admin.bookingUpdate).not.toHaveBeenCalled()
+    expect(requestEmail.sendDeclined).not.toHaveBeenCalled()
+  })
+
   it('cancels a confirmed booking, logs it as cancelled by the venue, and emails the renter', async () => {
     const confirmed = { ...pendingBooking, date: '2099-11-28', status: 'confirmed' }
     const { service, admin, requestEmail } = setup({
@@ -275,6 +349,7 @@ describe('BookingRequestService', () => {
       venueId: 'venue-1',
       bookingId: 'booking-1',
       adminUserId: 'admin-1',
+      cancelConfirmed: true,
       reason: 'Gym floor repairs',
     })
 
@@ -294,7 +369,7 @@ describe('BookingRequestService', () => {
     const { service, admin } = setup({ booking: { ...pendingBooking, date: '2020-01-01', status: 'confirmed' } })
 
     await expect(
-      service.decline({ venueId: 'venue-1', bookingId: 'booking-1', adminUserId: 'admin-1' })
+      service.decline({ ...input, cancelConfirmed: true })
     ).rejects.toMatchObject({ statusCode: 400, message: 'This booking has already started' })
     expect(admin.bookingUpdate).not.toHaveBeenCalled()
   })
@@ -303,8 +378,8 @@ describe('BookingRequestService', () => {
     const { service, admin } = setup({ booking: { ...pendingBooking, date: '2099-11-28', status: 'completed' } })
 
     await expect(
-      service.decline({ venueId: 'venue-1', bookingId: 'booking-1', adminUserId: 'admin-1' })
-    ).rejects.toMatchObject({ statusCode: 400 })
+      service.decline({ ...input, cancelConfirmed: true })
+    ).rejects.toMatchObject({ statusCode: 409 })
     expect(admin.bookingUpdate).not.toHaveBeenCalled()
   })
 

@@ -11,12 +11,11 @@ import { BookingRequestEmailService } from './bookingRequestEmailService'
  * Super-admin answers to request-to-book requests, which are confirmed offline.
  * Confirm sets the booking to `confirmed`; decline sets it to `cancelled` and keeps
  * the reason in audit_logs. Confirm is refused when the time overlaps a booking that is
- * already confirmed. Decline also cancels a confirmed booking that hasn't started,
- * for when the venue can no longer host it. Bookings at venues that take payment are refused so the
- * payment flow can never be skipped.
+ * already confirmed. Cancelling a confirmed booking requires explicit intent,
+ * a future start and no active payments.
  */
 
-type Decision = 'confirm' | 'decline'
+type Decision = 'confirm' | 'decline' | 'cancel'
 
 interface DecisionInput {
   venueId: string
@@ -51,8 +50,8 @@ export class BookingRequestService {
     return this.decide('confirm', input)
   }
 
-  decline(input: DecisionInput & { reason?: string | null }): Promise<BookingRequestDecisionResult> {
-    return this.decide('decline', input, input.reason?.trim() || null)
+  decline(input: DecisionInput & { reason?: string | null; cancelConfirmed?: boolean }): Promise<BookingRequestDecisionResult> {
+    return this.decide(input.cancelConfirmed === true ? 'cancel' : 'decline', input, input.reason?.trim() || null)
   }
 
   private async decide(
@@ -77,11 +76,17 @@ export class BookingRequestService {
       throw badRequest('Booking does not belong to this venue')
     }
     const wasConfirmed = booking.status === 'confirmed'
-    if (decision === 'decline' && wasConfirmed) {
+    if (decision === 'cancel') {
+      if (!wasConfirmed) {
+        throw conflict('This booking is no longer confirmed')
+      }
       if (isPastBookingStart(booking.date, booking.start_time)) {
         throw badRequest('This booking has already started')
       }
     } else if (booking.status !== 'pending') {
+      if (decision === 'decline') {
+        throw conflict('This request is no longer pending')
+      }
       throw badRequest('Only pending requests can be confirmed or declined')
     }
 
@@ -95,6 +100,25 @@ export class BookingRequestService {
     }
     if (!venue || resolveVenueBookingMode(venue) !== 'request_to_book') {
       throw badRequest('Only request-to-book venues can be confirmed here')
+    }
+
+    // A venue may have switched to request-to-book after taking payment.
+    if (decision !== 'confirm') {
+      const { data: payments, error } = await supabase
+        .from('payments')
+        .select('status, amount, refund_amount')
+        .eq('booking_id', bookingId)
+      if (error) {
+        throw new Error(`Failed to verify booking payments: ${error.message}`)
+      }
+      // Stripe marks partial refunds as refunded too.
+      const hasActivePayment = payments.some(payment => {
+        if (payment.status === 'failed') return false
+        return payment.status !== 'refunded' || payment.refund_amount == null || payment.refund_amount < payment.amount
+      })
+      if (hasActivePayment) {
+        throw conflict('This booking has an active payment. Cancel it from the booking details page.')
+      }
     }
 
     if (decision === 'confirm') {
@@ -144,7 +168,7 @@ export class BookingRequestService {
         new_values: {
           ...updated,
           request_decision: decision === 'confirm' ? 'confirmed' : wasConfirmed ? 'cancelled_by_venue' : 'declined',
-          ...(decision === 'decline' ? { decline_reason: reason } : {}),
+          ...(decision !== 'confirm' ? { decline_reason: reason } : {}),
         },
         user_id: adminUserId,
       })

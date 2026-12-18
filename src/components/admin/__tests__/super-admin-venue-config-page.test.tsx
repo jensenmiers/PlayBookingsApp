@@ -1292,7 +1292,7 @@ describe('SuperAdminVenueConfigPage', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Send cancellation' }))
 
       await waitFor(() => {
-        expect(mockDecideRequest).toHaveBeenCalledWith('booking-request', 'decline', 'Gym floor repairs')
+        expect(mockDecideRequest).toHaveBeenCalledWith('booking-request', 'cancel', 'Gym floor repairs')
         expect(mockBookingsRefetch).toHaveBeenCalled()
       })
       expect(await screen.findByText('Booking cancelled')).toBeInTheDocument()

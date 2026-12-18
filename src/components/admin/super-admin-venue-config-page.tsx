@@ -1185,7 +1185,7 @@ export function SuperAdminVenueConfigPage() {
   const [requestActionBookingId, setRequestActionBookingId] = useState<string | null>(null)
   const [requestActionError, setRequestActionError] = useState<string | null>(null)
   const [requestActionMessage, setRequestActionMessage] = useState<string | null>(null)
-  const [declineDraft, setDeclineDraft] = useState<{ bookingId: string; reason: string } | null>(null)
+  const [declineDraft, setDeclineDraft] = useState<{ bookingId: string; decision: 'decline' | 'cancel'; reason: string } | null>(null)
   const [insuranceActionError, setInsuranceActionError] = useState<string | null>(null)
   const [insuranceActionMessage, setInsuranceActionMessage] = useState<string | null>(null)
   const [calendarStatusLoading, setCalendarStatusLoading] = useState(false)
@@ -1529,7 +1529,7 @@ export function SuperAdminVenueConfigPage() {
     }
   }
 
-  const handleRequestDecision = async (bookingId: string, decision: 'confirm' | 'decline', reason?: string) => {
+  const handleRequestDecision = async (bookingId: string, decision: 'confirm' | 'decline' | 'cancel', reason?: string) => {
     setRequestActionBookingId(bookingId)
     setRequestActionError(null)
     setRequestActionMessage(null)
@@ -1542,7 +1542,8 @@ export function SuperAdminVenueConfigPage() {
       }
       setDeclineDraft(null)
       await refetchVenueBookings()
-      setRequestActionMessage(result.message || (decision === 'confirm' ? 'Request confirmed' : 'Request declined'))
+      const messages = { confirm: 'Request confirmed', cancel: 'Booking cancelled', decline: 'Request declined' }
+      setRequestActionMessage(result.message || messages[decision])
     } catch (actionError) {
       setRequestActionError(actionError instanceof Error ? actionError.message : `Failed to ${decision} request`)
     } finally {
@@ -2317,7 +2318,8 @@ export function SuperAdminVenueConfigPage() {
                           isPendingRequest
                         )
                         const isDeciding = requestActionBookingId === booking.id
-                        const isDeclining = declineDraft?.bookingId === booking.id
+                        const decision = isConfirmedRequest ? 'cancel' : 'decline'
+                        const isDeclining = declineDraft?.bookingId === booking.id && declineDraft.decision === decision
                         const canApproveInsurance =
                           booking.status === 'pending'
                           && booking.insurance_required
@@ -2347,7 +2349,7 @@ export function SuperAdminVenueConfigPage() {
                                         value={declineDraft.reason}
                                         maxLength={500}
                                         placeholder="e.g. The gym is booked for a church event"
-                                        onChange={(event) => setDeclineDraft({ bookingId: booking.id, reason: event.target.value })}
+                                        onChange={(event) => setDeclineDraft({ ...declineDraft, reason: event.target.value })}
                                       />
                                       <div className="flex gap-xs">
                                         <Button
@@ -2364,7 +2366,7 @@ export function SuperAdminVenueConfigPage() {
                                           size="sm"
                                           disabled={isDeciding}
                                           onClick={() => {
-                                            void handleRequestDecision(booking.id, 'decline', declineDraft.reason)
+                                            void handleRequestDecision(booking.id, declineDraft.decision, declineDraft.reason)
                                           }}
                                         >
                                           {isConfirmedRequest
@@ -2392,7 +2394,7 @@ export function SuperAdminVenueConfigPage() {
                                         variant="outline"
                                         size="sm"
                                         disabled={isDeciding}
-                                        onClick={() => setDeclineDraft({ bookingId: booking.id, reason: '' })}
+                                        onClick={() => setDeclineDraft({ bookingId: booking.id, decision, reason: '' })}
                                       >
                                         {isPendingRequest ? 'Decline' : 'Cancel booking'}
                                       </Button>
