@@ -363,6 +363,7 @@ describe('PaymentService - SetupIntent Flow', () => {
         stripe_setup_intent_id: 'seti_789',
         stripe_payment_intent_id: null,
         refunded_at: null,
+        stripe_checkout_session_id: null,
         refund_amount: null,
         status: 'authorized',
       })

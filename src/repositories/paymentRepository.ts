@@ -13,12 +13,14 @@ export interface CreatePaymentData {
   amount: number
   platform_fee: number
   venue_owner_amount: number
-  stripe_payment_intent_id?: string
+  stripe_checkout_session_id?: string | null
+  stripe_payment_intent_id?: string | null
   stripe_setup_intent_id?: string
   status?: PaymentStatus
 }
 
 export interface UpdatePaymentData {
+  stripe_checkout_session_id?: string | null
   stripe_payment_intent_id?: string | null
   stripe_setup_intent_id?: string
   stripe_transfer_id?: string
@@ -92,25 +94,46 @@ export class PaymentRepository {
     return data as Payment
   }
 
-  /**
-   * Find payment by Stripe payment intent ID (for webhook idempotency)
-   */
-  async findByStripePaymentIntentId(paymentIntentId: string): Promise<Payment | null> {
-    const supabase = await createClient()
-    const { data, error } = await supabase
+  // Signed Stripe webhooks have no user session.
+  private async findWebhookPayment(
+    column: 'stripe_payment_intent_id' | 'stripe_checkout_session_id',
+    value: string
+  ): Promise<Payment | null> {
+    const { data, error } = await createAdminClient()
       .from('payments')
       .select('*')
-      .eq('stripe_payment_intent_id', paymentIntentId)
-      .single()
+      .eq(column, value)
+      .maybeSingle()
 
-    if (error) {
-      if (error.code === 'PGRST116') {
-        return null // Not found
-      }
-      throw new Error(`Failed to fetch payment: ${error.message}`)
+    if (error) throw new Error(`Failed to fetch payment: ${error.message}`)
+    return data as Payment | null
+  }
+
+  findByStripePaymentIntentId(paymentIntentId: string) {
+    return this.findWebhookPayment('stripe_payment_intent_id', paymentIntentId)
+  }
+
+  findByCheckoutSessionId(sessionId: string) {
+    return this.findWebhookPayment('stripe_checkout_session_id', sessionId)
+  }
+
+  async markPaidIfCurrent(expected: Payment, intentId: string): Promise<Payment | null> {
+    const query = createAdminClient()
+      .from('payments')
+      .update({ status: 'paid', paid_at: new Date().toISOString(), stripe_payment_intent_id: intentId })
+      .eq('id', expected.id)
+      .eq('status', expected.status)
+
+    // An unassigned intent can be replaced by another unassigned Checkout session.
+    for (const column of ['stripe_payment_intent_id', 'stripe_checkout_session_id'] as const) {
+      const value = expected[column]
+      if (value == null) query.is(column, null)
+      else query.eq(column, value)
     }
 
-    return data as Payment
+    const { data, error } = await query.select('*').maybeSingle()
+    if (error) throw new Error(`Failed to mark payment paid: ${error.message}`)
+    return data as Payment | null
   }
 
   /**

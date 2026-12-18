@@ -223,6 +223,7 @@ describe('PaymentService.createPaymentIntent', () => {
 
     expect(mockPaymentRepo.update).toHaveBeenCalledWith('existing-pay-1', {
       stripe_payment_intent_id: 'pi_test_new',
+      stripe_checkout_session_id: null,
       refund_amount: null,
       refunded_at: null,
       status: 'pending',

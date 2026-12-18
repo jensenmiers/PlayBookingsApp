@@ -4,8 +4,11 @@
  */
 
 import { PaymentRepository } from '../paymentRepository'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import type { Payment } from '@/types'
+
+jest.mock('@/lib/supabase/admin', () => ({ createAdminClient: jest.fn() }))
 
 // Mock Supabase
 jest.mock('@/lib/supabase/server', () => ({
@@ -34,6 +37,34 @@ describe('PaymentRepository', () => {
   beforeEach(() => {
     jest.clearAllMocks()
     paymentRepo = new PaymentRepository()
+  })
+
+  it.each([
+    { intent: 'pi_current', session: undefined },
+    { intent: undefined, session: 'cs_current' },
+  ])('guards the paid write against the observed payment identifiers %j', async ({ intent, session }) => {
+    const payment = createPayment({
+      status: 'pending', stripe_payment_intent_id: intent, stripe_checkout_session_id: session,
+    })
+    const query = {
+      from: jest.fn().mockReturnThis(),
+      update: jest.fn().mockReturnThis(),
+      eq: jest.fn().mockReturnThis(),
+      is: jest.fn().mockReturnThis(),
+      select: jest.fn().mockReturnThis(),
+      maybeSingle: jest.fn().mockResolvedValue({ data: null, error: null }),
+    }
+    jest.mocked(createAdminClient).mockReturnValue(query as never)
+
+    await expect(paymentRepo.markPaidIfCurrent(payment, 'pi_current')).resolves.toBeNull()
+
+    expect(query.update).toHaveBeenCalledWith(expect.objectContaining({
+      status: 'paid', stripe_payment_intent_id: 'pi_current',
+    }))
+    expect(query.eq).toHaveBeenCalledWith('id', payment.id)
+    expect(query.eq).toHaveBeenCalledWith('status', 'pending')
+    expect(intent ? query.eq : query.is).toHaveBeenCalledWith('stripe_payment_intent_id', intent ?? null)
+    expect(session ? query.eq : query.is).toHaveBeenCalledWith('stripe_checkout_session_id', session ?? null)
   })
 
   describe('findByStripeSetupIntentId', () => {

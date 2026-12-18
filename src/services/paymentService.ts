@@ -60,6 +60,7 @@ function assertPaymentCanBeReplaced(payment: Payment | null) {
 function paymentIntentFields(payment: Payment, intentId: string | null) {
   return {
     stripe_payment_intent_id: intentId,
+    stripe_checkout_session_id: null,
     ...(payment.stripe_payment_intent_id !== intentId ? { refund_amount: null, refunded_at: null } : {}),
   }
 }
@@ -231,13 +232,14 @@ export class PaymentService {
       cancel_url: `${baseUrl}/booking/cancelled?booking_id=${bookingId}`,
     })
 
-    // Create or update payment record
+    const intentId = typeof session.payment_intent === 'string'
+      ? session.payment_intent
+      : session.payment_intent?.id ?? null
     let payment: Payment
     if (existingPayment) {
       payment = await this.paymentRepo.update(existingPayment.id, {
-        ...paymentIntentFields(existingPayment, typeof session.payment_intent === 'string'
-          ? session.payment_intent
-          : session.payment_intent?.id ?? null),
+        ...paymentIntentFields(existingPayment, intentId),
+        stripe_checkout_session_id: session.id,
         status: 'pending',
       })
     } else {
@@ -248,7 +250,8 @@ export class PaymentService {
         amount,
         platform_fee: platformFee,
         venue_owner_amount: venueOwnerAmount,
-        stripe_payment_intent_id: session.payment_intent as string,
+        stripe_payment_intent_id: intentId,
+        stripe_checkout_session_id: session.id,
         status: 'pending',
       })
     }
@@ -571,49 +574,43 @@ export class PaymentService {
     paymentIntentId: string,
     checkoutSessionId?: string
   ): Promise<{ payment: Payment; booking: Booking }> {
-    // Find payment by payment intent ID
     let payment = await this.paymentRepo.findByStripePaymentIntentId(paymentIntentId)
-
-    // If not found by payment intent, try to get from checkout session metadata
     if (!payment && checkoutSessionId) {
-      const session = await stripe.checkout.sessions.retrieve(checkoutSessionId)
-      const bookingId = session.metadata?.booking_id
-      if (bookingId) {
-        payment = await this.paymentRepo.findByBookingId(bookingId)
-      }
+      payment = await this.paymentRepo.findByCheckoutSessionId(checkoutSessionId)
     }
 
-    if (!payment) {
+    if (
+      !payment ||
+      (payment.stripe_payment_intent_id && payment.stripe_payment_intent_id !== paymentIntentId) ||
+      (checkoutSessionId && payment.stripe_checkout_session_id && payment.stripe_checkout_session_id !== checkoutSessionId)
+    ) {
       throw notFound('Payment not found for this transaction')
     }
 
-    // A delayed Checkout event can find a different intent via booking metadata.
-    // A new checkout resets the row to pending before its success event arrives.
-    const alreadyRefunded = payment.status === 'refunded'
-    const paidPayment = payment.status === 'paid' || alreadyRefunded
-      ? payment
-      : await this.paymentRepo.update(payment.id, {
-          status: 'paid',
-          paid_at: new Date().toISOString(),
-          ...paymentIntentFields(payment, paymentIntentId),
-        })
+    if (payment.status !== 'paid' && payment.status !== 'refunded') {
+      const updated = await this.paymentRepo.markPaidIfCurrent(payment, paymentIntentId)
+      // A concurrent delivery may have paid, refunded or replaced this intent.
+      const current = updated ?? await this.paymentRepo.findByStripePaymentIntentId(paymentIntentId)
+      if (!current || current.id !== payment.id || (current.status !== 'paid' && current.status !== 'refunded')) {
+        throw new Error('Payment changed while processing Stripe success')
+      }
+      payment = current
+    }
 
-    const existingBooking = await this.bookingRepo.findById(payment.booking_id)
+    const existingBooking = await this.bookingRepo.findForPaymentWebhook(payment.booking_id)
     if (!existingBooking) {
       throw new BookingConfirmationEmailDataError(
         `Booking not found for paid payment ${payment.id}`
       )
     }
 
-    if (alreadyRefunded) {
+    if (payment.status === 'refunded') {
       return { payment, booking: existingBooking }
     }
 
     // Reconcile a partial prior attempt without reversing terminal states.
     const booking = existingBooking.status === 'pending'
-      ? await this.bookingRepo.update(payment.booking_id, {
-          status: 'confirmed',
-        })
+      ? await this.bookingRepo.confirmPendingForWebhook(payment.booking_id)
       : existingBooking
 
     if (booking.status === 'confirmed') {
@@ -627,7 +624,7 @@ export class PaymentService {
       }
     }
 
-    return { payment: paidPayment, booking }
+    return { payment, booking }
   }
 
   /**

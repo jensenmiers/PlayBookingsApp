@@ -150,11 +150,28 @@ describe('PaymentService.createCheckoutSession', () => {
       'https://example.com'
     )
 
+    expect(mockPaymentRepo.create).toHaveBeenCalledWith(expect.objectContaining({
+      stripe_checkout_session_id: 'cs_test_123',
+    }))
     expect(result).toEqual({
       url: 'https://checkout.stripe.com/pay/cs_test_123',
       sessionId: 'cs_test_123',
       paymentId: 'payment-123',
     })
+  })
+
+  it('replaces the stored Checkout session before Stripe assigns an intent', async () => {
+    mockBookingRepo.findById.mockResolvedValue(createBooking())
+    mockPaymentRepo.findByBookingId.mockResolvedValue(createPayment({ stripe_checkout_session_id: 'cs_old' }))
+    mockPaymentRepo.update.mockResolvedValue(createPayment())
+    mockSupabaseLookups({ venue: createVenue() })
+    ;(stripe.checkout.sessions.create as jest.Mock).mockResolvedValue({ id: 'cs_new', payment_intent: null })
+
+    await paymentService.createCheckoutSession('booking-123', 'renter-123', 'https://example.com')
+
+    expect(mockPaymentRepo.update).toHaveBeenCalledWith('payment-123', expect.objectContaining({
+      stripe_checkout_session_id: 'cs_new', stripe_payment_intent_id: null,
+    }))
   })
 
   it('rejects user who is not renter, venue owner, or admin', async () => {

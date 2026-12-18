@@ -62,7 +62,7 @@ It is intentionally not a column-by-column reference.
 
 ### Payments, Compliance, and Supporting Data
 
-- `payments`: booking payment lifecycle (including deferred authorization/setup-intent flows).
+- `payments`: booking payment lifecycle (including deferred authorization/setup-intent flows). The nullable, unique `stripe_checkout_session_id` links the active Checkout session to its payment until Stripe assigns an intent. Other payment flows clear the session ID.
 - `insurance_documents`: booking-linked insurance verification artifacts.
 - `subscriptions`: user subscription billing metadata.
 - `messages`: user-to-user communication records.
@@ -113,6 +113,8 @@ It is intentionally not a column-by-column reference.
    - Slot `action_type = info_only_open_gym` remains per-slot UX (info modal, no in-app booking), not a venue category.
 
 ## Operational Notes
+
+- Apply `20261218000100_bind_payment_checkout_session.sql` before deploying the Checkout webhook changes. Drain or reconcile open legacy Checkout sessions before cutover. A session created before this column existed cannot be matched safely by booking ID alone when its payment intent is still unknown.
 
 - `slot_instances` is generated output, not canonical authoring input.
 - Canonical schedule intent lives in:
