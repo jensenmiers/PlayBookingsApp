@@ -12,7 +12,7 @@ import type { Booking, Venue, Payment } from '@/types'
 // Mock dependencies
 jest.mock('@/lib/stripe', () => ({
   stripe: {
-    paymentIntents: { create: jest.fn() },
+    paymentIntents: { create: jest.fn(), retrieve: jest.fn() },
     checkout: { sessions: { list: jest.fn(), create: jest.fn(), retrieve: jest.fn() } },
     refunds: { create: jest.fn() },
   },
@@ -146,6 +146,42 @@ describe('PaymentService.createPaymentIntent', () => {
     })
   })
 
+  it('reuses the same payable intent when Pay opens twice before either tab submits', async () => {
+    const payment = createPayment({ stripe_payment_intent_id: 'pi_first' })
+    const intent = {
+      id: 'pi_first', status: 'requires_payment_method', client_secret: 'pi_first_secret',
+      amount: 10000, currency: 'usd', metadata: { booking_id: 'booking-123' },
+    }
+    mockBookingRepo.findById.mockResolvedValue(createBooking())
+    mockPaymentRepo.findByBookingId.mockResolvedValueOnce(null).mockResolvedValue(payment)
+    mockPaymentRepo.create.mockResolvedValue(payment)
+    mockPaymentRepo.updateIfCurrent.mockResolvedValue(payment)
+    mockSupabaseLookups({ venue: createVenue() })
+    ;(stripe.paymentIntents.create as jest.Mock).mockResolvedValueOnce(intent)
+      .mockResolvedValue({ ...intent, id: 'pi_second', client_secret: 'pi_second_secret' })
+    ;(stripe.paymentIntents.retrieve as jest.Mock).mockResolvedValue(intent)
+
+    const first = await paymentService.createPaymentIntent('booking-123', 'user-123')
+    const second = await paymentService.createPaymentIntent('booking-123', 'user-123')
+
+    expect(second).toEqual(first)
+    expect(stripe.paymentIntents.create).toHaveBeenCalledTimes(1)
+    expect(stripe.paymentIntents.retrieve).toHaveBeenCalledWith('pi_first')
+    expect(mockPaymentRepo.create).toHaveBeenCalledTimes(1)
+    expect(mockPaymentRepo.updateIfCurrent).not.toHaveBeenCalled()
+  })
+
+  it.each(['processing', 'succeeded', 'requires_capture'])('does not replace a %s Stripe intent while local status is pending', async status => {
+    mockBookingRepo.findById.mockResolvedValue(createBooking())
+    mockPaymentRepo.findByBookingId.mockResolvedValue(createPayment({ stripe_payment_intent_id: 'pi_first' }))
+    mockSupabaseLookups({ venue: createVenue() })
+    ;(stripe.paymentIntents.retrieve as jest.Mock).mockResolvedValue({ status })
+
+    await expect(paymentService.createPaymentIntent('booking-123', 'user-123')).rejects.toMatchObject({ statusCode: 409 })
+    expect(stripe.paymentIntents.create).not.toHaveBeenCalled()
+    expect(mockPaymentRepo.updateIfCurrent).not.toHaveBeenCalled()
+  })
+
   it('should call stripe.paymentIntents.create with correct amount in cents, currency, and metadata', async () => {
     const booking = createBooking({ total_amount: 99.50 })
     const venue = createVenue()
@@ -171,7 +207,7 @@ describe('PaymentService.createPaymentIntent', () => {
         venue_id: 'venue-123',
         renter_id: 'user-123',
       },
-    })
+    }, { idempotencyKey: 'embedded:booking-123:first' })
   })
 
   it('should create a new payment record when none exists', async () => {

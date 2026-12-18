@@ -311,7 +311,7 @@ export class PaymentService {
     }
 
     // Check if already paid
-    const existingPayment = await this.paymentRepo.findByBookingId(bookingId)
+    const existingPayment = await this.paymentRepo.findByBookingId(booking.id)
     assertPaymentCanBeReplaced(existingPayment)
     if (await this.openCheckout(existingPayment)) {
       throw conflict('Finish the open Checkout session before starting another payment.')
@@ -325,18 +325,35 @@ export class PaymentService {
     const platformFee = 0
     const venueOwnerAmount = amount
 
+    const cents = Math.round(amount * 100)
+    if (existingPayment?.status === 'pending' && existingPayment.stripe_payment_intent_id &&
+        !existingPayment.stripe_checkout_session_id) {
+      const intent = await stripe.paymentIntents.retrieve(existingPayment.stripe_payment_intent_id)
+      if (intent.status !== 'canceled') {
+        const payable = ['requires_payment_method', 'requires_confirmation', 'requires_action'].includes(intent.status)
+        if (!payable || !intent.client_secret || intent.metadata.booking_id !== booking.id ||
+            intent.amount !== cents || intent.currency !== 'usd') {
+          throw conflict('Payment is already underway or has changed. Refresh the booking.')
+        }
+        return { clientSecret: intent.client_secret, paymentId: existingPayment.id, amount }
+      }
+    }
+
+    // Two tabs can both arrive before the first intent has been stored.
+    const prior = existingPayment?.stripe_payment_intent_id ?? existingPayment?.stripe_checkout_session_id
+      ?? existingPayment?.id ?? 'first'
     // Create Stripe PaymentIntent with explicit payment methods
     // Card includes Apple Pay/Google Pay when detected by Stripe
     const paymentIntent = await stripe.paymentIntents.create({
-      amount: Math.round(amount * 100), // Convert to cents
+      amount: cents,
       currency: 'usd',
       payment_method_types: ['card'],  // Includes Apple Pay/Google Pay when available
       metadata: {
-        booking_id: bookingId,
+        booking_id: booking.id,
         venue_id: booking.venue_id,
         renter_id: booking.renter_id,
       },
-    })
+    }, { idempotencyKey: `embedded:${booking.id}:${prior}` })
 
     // Create or update payment record
     let payment: Payment
@@ -349,7 +366,7 @@ export class PaymentService {
       payment = updated
     } else {
       payment = await this.paymentRepo.create({
-        booking_id: bookingId,
+        booking_id: booking.id,
         renter_id: booking.renter_id,
         venue_id: booking.venue_id,
         amount,
