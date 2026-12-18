@@ -117,7 +117,7 @@ export class BookingRequestService {
         return payment.status !== 'refunded' || payment.refund_amount == null || payment.refund_amount < payment.amount
       })
       if (hasActivePayment) {
-        throw conflict('This booking has an active payment. Cancel it from the booking details page.')
+        throw conflict('This booking has an active payment. Resolve the payment or refund first, then retry.')
       }
     }
 

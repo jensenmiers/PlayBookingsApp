@@ -300,7 +300,8 @@ describe('BookingRequestService', () => {
     })
 
     await expect(service.decline({ ...input, cancelConfirmed: true })).rejects.toMatchObject({
-      statusCode: 409, message: expect.stringMatching(/payment/i),
+      statusCode: 409,
+      message: 'This booking has an active payment. Resolve the payment or refund first, then retry.',
     })
     expect(admin.bookingUpdate).not.toHaveBeenCalled()
     expect(admin.auditInsert).not.toHaveBeenCalled()
