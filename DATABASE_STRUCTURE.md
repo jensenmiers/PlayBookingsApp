@@ -11,9 +11,7 @@ It is intentionally not a column-by-column reference.
   - SQL migrations in `supabase/migrations`
   - Runtime usage in `src/services`, `src/app/api`, and `src/types`
 - Gap: column-level, trigger, and function introspection is limited because helper RPCs (`get_table_structure`, `get_all_triggers`, `get_all_functions`) are not installed in the current Supabase project.
-- Gap: two repo migrations are not applied in production (absent from `supabase_migrations.schema_migrations`, and their effects are missing live):
-  - `20260728005518_simplify_standard_private_pricing.sql`: `venues.weekend_rate` still exists live and the updated `get_venues_with_next_available` is not installed. App code already charges `venues.hourly_rate` only.
-  - `20261214000100_protect_bookings_from_renter_changes.sql`: the `bookings` field-rules trigger does not exist live, so renter writes to `bookings` are limited by RLS alone until it is applied.
+- Migration history: every repo migration is recorded in production's `supabase_migrations.schema_migrations`. Versions of migrations applied through the Supabase MCP/dashboard are apply-time timestamps, so they don't always match repo filenames. Version `20260721000100` (repo file `include_open_gym_in_next_available`) is recorded under the name `add_venue_access_capability_flags`.
 - Gap: this document describes architecture and ownership boundaries, not every constraint/index/default.
 
 ## Automated Snapshot (Generated)
@@ -21,7 +19,7 @@ It is intentionally not a column-by-column reference.
 <!-- AUTO-SNAPSHOT:DB:START -->
 - Generated at: 2026-12-17 (America/Los_Angeles)
 - Latest migration in repo: `20261214000100_protect_bookings_from_renter_changes.sql` (63 total)
-- Latest migration applied in production: `protect_users_privileged_columns` (61 recorded; 2 repo migrations not applied, see Known Gaps)
+- Latest migration applied in production: `protect_bookings_from_renter_changes` (63 recorded, matching the 63 repo migrations)
 - Distinct tables referenced in app code via `.from()`: 22
 - App tables referenced in app code: `audit_logs`, `auth_oauth_states`, `availability`, `bookings`, `drop_in_template_sync_queue`, `external_availability_blocks`, `payments`, `recurring_bookings`, `regular_template_sync_queue`, `slot_instance_pricing`, `slot_instances`, `slot_interactions`, `slot_modal_content`, `slot_templates`, `users`, `venue_admin_configs`, `venue_availability_publish_states`, `venue_calendar_integrations`, `venue_calendar_oauth_states`, `venue_calendar_tokens`, `venue_media`, `venues`
 - Live key-table check: 26/26 documented tables available
@@ -40,7 +38,7 @@ It is intentionally not a column-by-column reference.
 - `venues`: rentable facility records (location, pricing, listing metadata, booking mode flags).
 - `availability`: retained legacy table for rollback/audit only (runtime booking/discovery no longer depends on it).
 - `bookings`: primary booking records, including nullable Resend acceptance tracking in `confirmation_email_sent_at` and `confirmation_email_resend_id`. Existing confirmed bookings are not backfilled.
-- A `bookings` trigger (defined in the repo, not yet applied in production; see Known Gaps) limits `anon` and `authenticated` requests from non-admins: new bookings must be `pending` and priced at `venues.hourly_rate` times duration, renters can only cancel or edit notes and recurrence, and venue owners cannot move a booking to another venue or renter. The service role is not affected.
+- A `bookings` trigger limits `anon` and `authenticated` requests from non-admins: new bookings must be `pending` and priced at `venues.hourly_rate` times duration, renters can only cancel or edit notes and recurrence, and venue owners cannot move a booking to another venue or renter. The service role is not affected.
 - `recurring_bookings`: expanded recurring instances linked to a parent booking.
 
 ### Slot Engine (Template-Based Scheduling)
@@ -52,7 +50,7 @@ It is intentionally not a column-by-column reference.
 
 ### Slot Pricing
 
-- `venues.hourly_rate`: single standard hourly rate for private rentals on every day. (`venues.weekend_rate` is still present in production until the pricing migration is applied; app code does not use it.)
+- `venues.hourly_rate`: single standard hourly rate for private rentals on every day.
 - `pricing_rules`: offering-specific pricing definitions restricted to informational open-gym sessions.
 - `slot_instance_pricing`: per-instance open-gym pricing snapshots written during slot materialization.
 
