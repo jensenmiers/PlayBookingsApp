@@ -296,6 +296,16 @@ describe('Stripe Webhook Handler', () => {
     })
   })
 
+  it('requests redelivery when the refund has no matching payment yet', async () => {
+    mockConstructEvent.mockReturnValue({
+      type: 'charge.refunded',
+      data: { object: { id: 'ch_early', payment_intent: 'pi_early', amount_refunded: 5000 } },
+    })
+    mockProcessRefundWebhook.mockRejectedValueOnce(new Error('Unmatched refund for Stripe payment intent'))
+    const response = await POST(createRequest('{}', { 'stripe-signature': 'valid_sig' }))
+    expect(response.status).toBe(500)
+  })
+
   it('should handle charge.refunded event', async () => {
     const fakeEvent = {
       type: 'charge.refunded',

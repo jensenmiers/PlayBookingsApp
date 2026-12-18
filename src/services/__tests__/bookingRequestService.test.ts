@@ -330,16 +330,20 @@ describe('BookingRequestService', () => {
     const { service, admin } = setup({ booking: confirmedBooking, payments: [payment] })
     const applied: number[] = []
     const query = {
+      select: () => ({
+        eq: () => ({ maybeSingle: async () => ({ data: payment, error: null }) }),
+      }),
       update: (values: { status: string; refund_amount: number }) => ({
-        eq: (column: string, id: string) => ({
-          or: async (filter: string) => {
+        or: (filter: string) => ({
+          eq: async (column: string, id: string) => {
             expect([column, id]).toEqual(['stripe_payment_intent_id', 'pi_1'])
             expect(filter).toBe(`refund_amount.is.null,refund_amount.lt.${values.refund_amount}`)
             if (payment.refund_amount === null || payment.refund_amount < values.refund_amount) {
               Object.assign(payment, values)
               applied.push(values.refund_amount)
+              return { count: 1, error: null }
             }
-            return { error: null }
+            return { count: 0, error: null }
           },
         }),
       }),

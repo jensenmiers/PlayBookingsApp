@@ -97,7 +97,7 @@ describe('PaymentService.processPaymentSuccess', () => {
     mockBookingRepo.findForPaymentWebhook = jest.fn().mockResolvedValue(
       createBooking({ status: 'pending' })
     )
-    mockBookingRepo.confirmPendingForWebhook = jest.fn().mockResolvedValue(confirmedBooking)
+    mockBookingRepo.confirmIfCurrentPaymentPaid = jest.fn().mockResolvedValue(confirmedBooking)
 
     const result = await paymentService.processPaymentSuccess('pi_test_123')
 
@@ -106,7 +106,7 @@ describe('PaymentService.processPaymentSuccess', () => {
 
     expect(mockPaymentRepo.markPaidIfCurrent).toHaveBeenCalledWith(payment, 'pi_test_123')
 
-    expect(mockBookingRepo.confirmPendingForWebhook).toHaveBeenCalledWith('booking-123')
+    expect(mockBookingRepo.confirmIfCurrentPaymentPaid).toHaveBeenCalledWith('booking-123', 'payment-123', 'pi_test_123')
     expect(mockBookingConfirmationEmailService.sendIfNeeded).toHaveBeenCalledWith('booking-123')
   })
 
@@ -116,7 +116,7 @@ describe('PaymentService.processPaymentSuccess', () => {
     mockPaymentRepo.findByStripePaymentIntentId.mockResolvedValue(null)
     mockPaymentRepo.findByCheckoutSessionId.mockResolvedValue(payment)
     mockPaymentRepo.markPaidIfCurrent.mockResolvedValue(paid)
-    mockBookingRepo.findForPaymentWebhook.mockResolvedValue(createBooking())
+    mockBookingRepo.confirmIfCurrentPaymentPaid.mockResolvedValue(createBooking())
 
     const result = await paymentService.processPaymentSuccess('pi_test_123', 'cs_current')
 
@@ -134,7 +134,7 @@ describe('PaymentService.processPaymentSuccess', () => {
     await expect(paymentService.processPaymentSuccess('pi_A', 'cs_A')).rejects.toMatchObject({ statusCode: 404 })
     expect(mockPaymentRepo.findByBookingId).not.toHaveBeenCalled()
     expect(mockPaymentRepo.markPaidIfCurrent).not.toHaveBeenCalled()
-    expect(mockBookingRepo.confirmPendingForWebhook).not.toHaveBeenCalled()
+    expect(mockBookingRepo.confirmIfCurrentPaymentPaid).not.toHaveBeenCalled()
     expect(mockBookingConfirmationEmailService.sendIfNeeded).not.toHaveBeenCalled()
   })
 
@@ -148,6 +148,20 @@ describe('PaymentService.processPaymentSuccess', () => {
     expect(mockPaymentRepo.markPaidIfCurrent).not.toHaveBeenCalled()
   })
 
+  it('skips confirmation and email if a refund commits after the paid write', async () => {
+    const refunded = createPayment({ status: 'refunded', refund_amount: 100 })
+    mockPaymentRepo.findByStripePaymentIntentId.mockResolvedValueOnce(createPayment()).mockResolvedValueOnce(refunded)
+    mockPaymentRepo.markPaidIfCurrent.mockResolvedValue(createPayment({ status: 'paid' }))
+    mockBookingRepo.findForPaymentWebhook.mockResolvedValue(createBooking({ status: 'pending' }))
+    mockBookingRepo.confirmIfCurrentPaymentPaid.mockResolvedValue(null)
+
+    const result = await paymentService.processPaymentSuccess('pi_test_123')
+
+    expect(result.payment).toEqual(refunded)
+    expect(result.booking.status).toBe('pending')
+    expect(mockBookingConfirmationEmailService.sendIfNeeded).not.toHaveBeenCalled()
+  })
+
   it('rereads a refund that wins the race with success without confirming or emailing', async () => {
     const pending = createPayment()
     const refunded = createPayment({ status: 'refunded', refund_amount: 100 })
@@ -159,7 +173,7 @@ describe('PaymentService.processPaymentSuccess', () => {
 
     expect(result.payment).toEqual(refunded)
     expect(mockPaymentRepo.markPaidIfCurrent).toHaveBeenCalledWith(pending, 'pi_test_123')
-    expect(mockBookingRepo.confirmPendingForWebhook).not.toHaveBeenCalled()
+    expect(mockBookingRepo.confirmIfCurrentPaymentPaid).not.toHaveBeenCalled()
     expect(mockBookingConfirmationEmailService.sendIfNeeded).not.toHaveBeenCalled()
   })
 
@@ -173,7 +187,7 @@ describe('PaymentService.processPaymentSuccess', () => {
     mockBookingRepo.findForPaymentWebhook = jest.fn().mockResolvedValue(
       createBooking({ status: 'pending' })
     )
-    mockBookingRepo.confirmPendingForWebhook = jest.fn().mockResolvedValue(confirmedBooking)
+    mockBookingRepo.confirmIfCurrentPaymentPaid = jest.fn().mockResolvedValue(confirmedBooking)
 
     await paymentService.processPaymentSuccess('pi_test_123')
 
@@ -197,7 +211,7 @@ describe('PaymentService.processPaymentSuccess', () => {
     const confirmedBooking = createBooking({ status: 'confirmed' })
 
     mockPaymentRepo.findByStripePaymentIntentId = jest.fn().mockResolvedValue(paidPayment)
-    mockBookingRepo.findForPaymentWebhook = jest.fn().mockResolvedValue(confirmedBooking)
+    mockBookingRepo.confirmIfCurrentPaymentPaid = jest.fn().mockResolvedValue(confirmedBooking)
 
     const result = await paymentService.processPaymentSuccess('pi_test_123')
 
@@ -206,7 +220,7 @@ describe('PaymentService.processPaymentSuccess', () => {
 
     // Should NOT update anything
     expect(mockPaymentRepo.markPaidIfCurrent).not.toHaveBeenCalled()
-    expect(mockBookingRepo.confirmPendingForWebhook).not.toHaveBeenCalled()
+    expect(mockBookingRepo.confirmIfCurrentPaymentPaid).toHaveBeenCalledWith('booking-123', 'payment-123', 'pi_test_123')
     expect(mockBookingConfirmationEmailService.sendIfNeeded).toHaveBeenCalledWith('booking-123')
   })
 
@@ -217,7 +231,7 @@ describe('PaymentService.processPaymentSuccess', () => {
 
     mockPaymentRepo.findByStripePaymentIntentId = jest.fn().mockResolvedValue(paidPayment)
     mockBookingRepo.findForPaymentWebhook = jest.fn().mockResolvedValue(pendingBooking)
-    mockBookingRepo.confirmPendingForWebhook = jest.fn().mockResolvedValue(confirmedBooking)
+    mockBookingRepo.confirmIfCurrentPaymentPaid = jest.fn().mockResolvedValue(confirmedBooking)
 
     const result = await paymentService.processPaymentSuccess('pi_test_123')
 
@@ -225,7 +239,7 @@ describe('PaymentService.processPaymentSuccess', () => {
       payment: paidPayment,
       booking: confirmedBooking,
     })
-    expect(mockBookingRepo.confirmPendingForWebhook).toHaveBeenCalledWith('booking-123')
+    expect(mockBookingRepo.confirmIfCurrentPaymentPaid).toHaveBeenCalledWith('booking-123', 'payment-123', 'pi_test_123')
     expect(mockBookingConfirmationEmailService.sendIfNeeded).toHaveBeenCalledWith(
       'booking-123'
     )
@@ -238,7 +252,7 @@ describe('PaymentService.processPaymentSuccess', () => {
 
     mockPaymentRepo.findByStripePaymentIntentId = jest.fn().mockResolvedValue(payment)
     mockPaymentRepo.markPaidIfCurrent = jest.fn().mockResolvedValue(paidPayment)
-    mockBookingRepo.findForPaymentWebhook = jest.fn().mockResolvedValue(cancelledBooking)
+    mockBookingRepo.confirmIfCurrentPaymentPaid = jest.fn().mockResolvedValue(cancelledBooking)
 
     const result = await paymentService.processPaymentSuccess('pi_test_123')
 
@@ -246,7 +260,7 @@ describe('PaymentService.processPaymentSuccess', () => {
       payment: paidPayment,
       booking: cancelledBooking,
     })
-    expect(mockBookingRepo.confirmPendingForWebhook).not.toHaveBeenCalled()
+    expect(mockBookingRepo.confirmIfCurrentPaymentPaid).toHaveBeenCalledWith('booking-123', 'payment-123', 'pi_test_123')
     expect(mockBookingConfirmationEmailService.sendIfNeeded).not.toHaveBeenCalled()
   })
 
@@ -255,7 +269,7 @@ describe('PaymentService.processPaymentSuccess', () => {
     const confirmedBooking = createBooking({ status: 'confirmed' })
 
     mockPaymentRepo.findByStripePaymentIntentId = jest.fn().mockResolvedValue(paidPayment)
-    mockBookingRepo.findForPaymentWebhook = jest.fn().mockResolvedValue(confirmedBooking)
+    mockBookingRepo.confirmIfCurrentPaymentPaid = jest.fn().mockResolvedValue(confirmedBooking)
     mockBookingConfirmationEmailService.sendIfNeeded.mockResolvedValue({
       status: 'not_confirmed',
     })
@@ -275,7 +289,7 @@ describe('PaymentService.processPaymentSuccess', () => {
     mockBookingRepo.findForPaymentWebhook = jest.fn().mockResolvedValue(
       createBooking({ status: 'pending' })
     )
-    mockBookingRepo.confirmPendingForWebhook = jest.fn().mockResolvedValue(confirmedBooking)
+    mockBookingRepo.confirmIfCurrentPaymentPaid = jest.fn().mockResolvedValue(confirmedBooking)
     mockBookingConfirmationEmailService.sendIfNeeded.mockRejectedValue(
       new Error('Resend unavailable')
     )
@@ -285,7 +299,7 @@ describe('PaymentService.processPaymentSuccess', () => {
     ).rejects.toThrow('Resend unavailable')
 
     expect(mockPaymentRepo.markPaidIfCurrent).toHaveBeenCalled()
-    expect(mockBookingRepo.confirmPendingForWebhook).toHaveBeenCalledWith('booking-123')
+    expect(mockBookingRepo.confirmIfCurrentPaymentPaid).toHaveBeenCalledWith('booking-123', 'payment-123', 'pi_test_123')
   })
 
   it('should throw "Payment not found" when neither lookup finds a payment', async () => {

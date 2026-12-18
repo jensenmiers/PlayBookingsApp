@@ -83,20 +83,15 @@ export class BookingRepository {
     return data as Booking | null
   }
 
-  async confirmPendingForWebhook(id: string): Promise<Booking> {
+  async confirmIfCurrentPaymentPaid(id: string, paymentId: string, intentId: string): Promise<Booking | null> {
     const { data, error } = await createAdminClient()
-      .from('bookings')
-      .update({ status: 'confirmed' })
-      .eq('id', id)
-      .eq('status', 'pending')
-      .select('*')
+      .rpc('confirm_current_paid_booking', {
+        p_booking_id: id, p_payment_id: paymentId, p_intent_id: intentId,
+      })
       .maybeSingle()
 
     if (error) throw new Error(`Failed to confirm booking: ${error.message}`)
-    if (data) return data as Booking
-    const current = await this.findForPaymentWebhook(id)
-    if (!current) throw new Error('Booking disappeared during confirmation')
-    return current
+    return data as Booking | null
   }
 
   /**

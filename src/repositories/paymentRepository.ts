@@ -118,9 +118,15 @@ export class PaymentRepository {
   }
 
   async markPaidIfCurrent(expected: Payment, intentId: string): Promise<Payment | null> {
+    return this.updateIfCurrent(expected, {
+      status: 'paid', paid_at: new Date().toISOString(), stripe_payment_intent_id: intentId,
+    })
+  }
+
+  async updateIfCurrent(expected: Payment, changes: UpdatePaymentData): Promise<Payment | null> {
     const query = createAdminClient()
       .from('payments')
-      .update({ status: 'paid', paid_at: new Date().toISOString(), stripe_payment_intent_id: intentId })
+      .update(changes)
       .eq('id', expected.id)
       .eq('status', expected.status)
 
@@ -132,7 +138,7 @@ export class PaymentRepository {
     }
 
     const { data, error } = await query.select('*').maybeSingle()
-    if (error) throw new Error(`Failed to mark payment paid: ${error.message}`)
+    if (error) throw new Error(`Failed to update current payment: ${error.message}`)
     return data as Payment | null
   }
 
@@ -157,18 +163,28 @@ export class PaymentRepository {
     return data as Payment
   }
 
-  async recordRefundTotal(paymentIntentId: string, total: number): Promise<void> {
-    // Verified Stripe webhooks have no user session. Compare at write time so
-    // duplicate or out-of-order deliveries cannot overwrite a larger refund.
-    const { error } = await createAdminClient()
+  async recordRefundTotal(paymentIntentId: string, total: number, sessionId?: string): Promise<boolean> {
+    // An early refund may be the first event to link Checkout to its intent.
+    const query = createAdminClient()
       .from('payments')
-      .update({ status: 'refunded', refunded_at: new Date().toISOString(), refund_amount: total })
-      .eq('stripe_payment_intent_id', paymentIntentId)
+      .update({
+        status: 'refunded', refunded_at: new Date().toISOString(), refund_amount: total,
+        stripe_payment_intent_id: paymentIntentId,
+      }, { count: 'exact' })
       .or(`refund_amount.is.null,refund_amount.lt.${total}`)
 
-    if (error) {
-      throw new Error(`Failed to record refund: ${error.message}`)
+    if (sessionId) {
+      query.eq('stripe_checkout_session_id', sessionId).is('stripe_payment_intent_id', null)
+    } else {
+      query.eq('stripe_payment_intent_id', paymentIntentId)
     }
+    const { error, count } = await query
+    if (error) throw new Error(`Failed to record refund: ${error.message}`)
+    if (count === 1) return true
+
+    // A duplicate or older total is safe to acknowledge. A missing binding is not.
+    const payment = await this.findByStripePaymentIntentId(paymentIntentId)
+    return payment?.status === 'refunded' && payment.refund_amount != null && payment.refund_amount >= total
   }
 
   /**

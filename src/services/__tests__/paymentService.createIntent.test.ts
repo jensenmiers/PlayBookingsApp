@@ -13,7 +13,7 @@ import type { Booking, Venue, Payment } from '@/types'
 jest.mock('@/lib/stripe', () => ({
   stripe: {
     paymentIntents: { create: jest.fn() },
-    checkout: { sessions: { create: jest.fn(), retrieve: jest.fn() } },
+    checkout: { sessions: { list: jest.fn(), create: jest.fn(), retrieve: jest.fn() } },
     refunds: { create: jest.fn() },
   },
 }))
@@ -200,7 +200,7 @@ describe('PaymentService.createPaymentIntent', () => {
       stripe_payment_intent_id: 'pi_test_123',
       status: 'pending',
     })
-    expect(mockPaymentRepo.update).not.toHaveBeenCalled()
+    expect(mockPaymentRepo.updateIfCurrent).not.toHaveBeenCalled()
   })
 
   it('should update existing payment record when one exists (re-attempt)', async () => {
@@ -211,7 +211,7 @@ describe('PaymentService.createPaymentIntent', () => {
 
     mockBookingRepo.findById = jest.fn().mockResolvedValue(booking)
     mockPaymentRepo.findByBookingId = jest.fn().mockResolvedValue(existingPayment)
-    mockPaymentRepo.update = jest.fn().mockResolvedValue(updatedPayment)
+    mockPaymentRepo.updateIfCurrent = jest.fn().mockResolvedValue(updatedPayment)
     mockSupabaseLookups({ venue })
 
     ;(stripe.paymentIntents.create as jest.Mock).mockResolvedValue({
@@ -221,7 +221,7 @@ describe('PaymentService.createPaymentIntent', () => {
 
     await paymentService.createPaymentIntent('booking-123', 'user-123')
 
-    expect(mockPaymentRepo.update).toHaveBeenCalledWith('existing-pay-1', {
+    expect(mockPaymentRepo.updateIfCurrent).toHaveBeenCalledWith(existingPayment, {
       stripe_payment_intent_id: 'pi_test_new',
       stripe_checkout_session_id: null,
       refund_amount: null,
@@ -240,20 +240,21 @@ describe('PaymentService.createPaymentIntent', () => {
     await expect(paymentService.createPaymentIntent('booking-123', 'user-123'))
       .rejects.toThrow('The previous payment has not been fully refunded')
     expect(stripe.paymentIntents.create).not.toHaveBeenCalled()
-    expect(mockPaymentRepo.update).not.toHaveBeenCalled()
+    expect(mockPaymentRepo.updateIfCurrent).not.toHaveBeenCalled()
   })
 
   it('accepts equal full refunds on successive intents sharing one payment row', async () => {
     const payment = createPayment({ status: 'paid', stripe_payment_intent_id: 'pi_first' })
     mockBookingRepo.findById.mockResolvedValue(createBooking())
     mockPaymentRepo.findByBookingId.mockResolvedValue(payment)
-    mockPaymentRepo.update.mockImplementation(async (_, updates) => Object.assign(payment, updates))
+    mockPaymentRepo.updateIfCurrent.mockImplementation(async (_, updates) => Object.assign(payment, updates))
     mockPaymentRepo.recordRefundTotal.mockImplementation(async (intentId, total) => {
       if (payment.stripe_payment_intent_id === intentId && (payment.refund_amount ?? 0) < total) {
         payment.status = 'refunded'
         payment.refund_amount = total
         payment.refunded_at = '2026-01-01T00:00:00Z'
       }
+      return payment.stripe_payment_intent_id === intentId
     })
     mockSupabaseLookups({ venue: createVenue() })
     ;(stripe.paymentIntents.create as jest.Mock).mockResolvedValue({
@@ -268,7 +269,8 @@ describe('PaymentService.createPaymentIntent', () => {
     })
 
     payment.status = 'paid'
-    await paymentService.processRefundWebhook('pi_first', 10000)
+    ;(stripe.checkout.sessions.list as jest.Mock).mockResolvedValue({ data: [] })
+    await expect(paymentService.processRefundWebhook('pi_first', 10000)).rejects.toThrow('Unmatched refund')
     expect(payment.status).toBe('paid')
     await paymentService.processRefundWebhook('pi_second', 10000)
     expect(payment).toMatchObject({ status: 'refunded', refund_amount: 100 })

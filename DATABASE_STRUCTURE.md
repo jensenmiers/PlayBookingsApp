@@ -62,7 +62,8 @@ It is intentionally not a column-by-column reference.
 
 ### Payments, Compliance, and Supporting Data
 
-- `payments`: booking payment lifecycle (including deferred authorization/setup-intent flows). The nullable, unique `stripe_checkout_session_id` links the active Checkout session to its payment until Stripe assigns an intent. Other payment flows clear the session ID.
+- `payments`: booking payment lifecycle (including deferred authorization/setup-intent flows). The nullable, unique `stripe_checkout_session_id` links the active Checkout session to its payment until Stripe assigns an intent. Other payment flows clear the session ID. Repeated Checkout requests reuse an open session. Early refunds can bind its intent using Stripe’s session lookup.
+- `confirm_current_paid_booking` locks the matching paid payment row before confirming a pending booking. The service role calls it from signed payment webhooks and deferred captures.
 - `insurance_documents`: booking-linked insurance verification artifacts.
 - `subscriptions`: user subscription billing metadata.
 - `messages`: user-to-user communication records.
@@ -113,6 +114,8 @@ It is intentionally not a column-by-column reference.
    - Slot `action_type = info_only_open_gym` remains per-slot UX (info modal, no in-app booking), not a venue category.
 
 ## Operational Notes
+
+- Apply `20261218043647_confirm_current_paid_booking.sql` before deploying the payment confirmation code. The function is restricted to the service role.
 
 - Apply `20261218000100_bind_payment_checkout_session.sql` before deploying the Checkout webhook changes. Drain or reconcile open legacy Checkout sessions before cutover. A session created before this column existed cannot be matched safely by booking ID alone when its payment intent is still unknown.
 

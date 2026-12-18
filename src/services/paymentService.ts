@@ -7,7 +7,7 @@ import { PaymentRepository } from '@/repositories/paymentRepository'
 import { BookingRepository } from '@/repositories/bookingRepository'
 import { createClient } from '@/lib/supabase/server'
 import { resolveVenueBookingMode } from '@/lib/booking-mode'
-import { badRequest, notFound } from '@/utils/errorHandling'
+import { badRequest, conflict, notFound } from '@/utils/errorHandling'
 import type { Booking, Venue, Payment } from '@/types'
 import {
   BookingConfirmationEmailDataError,
@@ -166,6 +166,15 @@ export class PaymentService {
     return venue.instant_booking && !venue.insurance_required
   }
 
+  private async openCheckout(payment: Payment | null) {
+    if (!payment?.stripe_checkout_session_id || payment.status === 'refunded') return null
+    const session = await stripe.checkout.sessions.retrieve(payment.stripe_checkout_session_id)
+    if (session.status === 'expired') return null
+    if (session.status === 'open' && session.url) return session
+    // Completion may precede webhook delivery. Never issue another payment link.
+    throw conflict('Checkout is processing. Refresh the booking before trying again.')
+  }
+
   /**
    * Create a Stripe Checkout Session for a booking
    */
@@ -195,7 +204,7 @@ export class PaymentService {
     }
 
     // Check if already paid
-    const existingPayment = await this.paymentRepo.findByBookingId(bookingId)
+    const existingPayment = await this.paymentRepo.findByBookingId(booking.id)
     assertPaymentCanBeReplaced(existingPayment)
 
     // Check if booking is ready for payment
@@ -206,6 +215,14 @@ export class PaymentService {
     const platformFee = 0
     const venueOwnerAmount = amount
 
+    const open = await this.openCheckout(existingPayment)
+    if (open && existingPayment) {
+      return { url: open.url!, sessionId: open.id, paymentId: existingPayment.id }
+    }
+
+    // Concurrent requests observing the same attempt must create the same session.
+    const prior = existingPayment?.stripe_checkout_session_id ?? existingPayment?.stripe_payment_intent_id
+      ?? existingPayment?.id ?? 'first'
     // Create Stripe Checkout Session
     const session = await stripe.checkout.sessions.create({
       mode: 'payment',
@@ -224,27 +241,30 @@ export class PaymentService {
         },
       ],
       metadata: {
-        booking_id: bookingId,
+        booking_id: booking.id,
         venue_id: booking.venue_id,
         renter_id: booking.renter_id,
       },
       success_url: `${baseUrl}/booking/success?session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${baseUrl}/booking/cancelled?booking_id=${bookingId}`,
-    })
+      cancel_url: `${baseUrl}/booking/cancelled?booking_id=${booking.id}`,
+    }, { idempotencyKey: `checkout:${booking.id}:${prior}` })
 
+    if (!session.url) throw conflict('Checkout is unavailable. Refresh the booking.')
     const intentId = typeof session.payment_intent === 'string'
       ? session.payment_intent
       : session.payment_intent?.id ?? null
     let payment: Payment
     if (existingPayment) {
-      payment = await this.paymentRepo.update(existingPayment.id, {
+      const updated = await this.paymentRepo.updateIfCurrent(existingPayment, {
         ...paymentIntentFields(existingPayment, intentId),
         stripe_checkout_session_id: session.id,
         status: 'pending',
       })
+      if (!updated) throw conflict('Payment changed. Refresh the booking before trying again.')
+      payment = updated
     } else {
       payment = await this.paymentRepo.create({
-        booking_id: bookingId,
+        booking_id: booking.id,
         renter_id: booking.renter_id,
         venue_id: booking.venue_id,
         amount,
@@ -257,7 +277,7 @@ export class PaymentService {
     }
 
     return {
-      url: session.url!,
+      url: session.url,
       sessionId: session.id,
       paymentId: payment.id,
     }
@@ -293,6 +313,9 @@ export class PaymentService {
     // Check if already paid
     const existingPayment = await this.paymentRepo.findByBookingId(bookingId)
     assertPaymentCanBeReplaced(existingPayment)
+    if (await this.openCheckout(existingPayment)) {
+      throw conflict('Finish the open Checkout session before starting another payment.')
+    }
 
     // Check if booking is ready for payment
     this.assertBookingReadyForPayment(booking, venue)
@@ -318,10 +341,12 @@ export class PaymentService {
     // Create or update payment record
     let payment: Payment
     if (existingPayment) {
-      payment = await this.paymentRepo.update(existingPayment.id, {
+      const updated = await this.paymentRepo.updateIfCurrent(existingPayment, {
         ...paymentIntentFields(existingPayment, paymentIntent.id),
         status: 'pending',
       })
+      if (!updated) throw conflict('Payment changed. Refresh the booking before trying again.')
+      payment = updated
     } else {
       payment = await this.paymentRepo.create({
         booking_id: bookingId,
@@ -373,6 +398,9 @@ export class PaymentService {
     // Check if already paid or authorized
     const existingPayment = await this.paymentRepo.findByBookingId(bookingId)
     assertPaymentCanBeReplaced(existingPayment)
+    if (await this.openCheckout(existingPayment)) {
+      throw conflict('Finish the open Checkout session before starting another payment.')
+    }
     if (existingPayment?.status === 'authorized') {
       throw badRequest('Payment has already been authorized for this booking')
     }
@@ -400,11 +428,13 @@ export class PaymentService {
     // Create or update payment record with authorized status
     let payment: Payment
     if (existingPayment) {
-      payment = await this.paymentRepo.update(existingPayment.id, {
+      const updated = await this.paymentRepo.updateIfCurrent(existingPayment, {
         ...paymentIntentFields(existingPayment, null),
         stripe_setup_intent_id: setupIntent.id,
         status: 'authorized',
       })
+      if (!updated) throw conflict('Payment changed. Refresh the booking before trying again.')
+      payment = updated
     } else {
       payment = await this.paymentRepo.create({
         booking_id: bookingId,
@@ -495,19 +525,10 @@ export class PaymentService {
         paid_at: new Date().toISOString(),
       })
 
-      // Re-read so a mid-flight cancel is not resurrected.
-      const existingBooking = await this.bookingRepo.findById(bookingId)
-      if (!existingBooking) {
-        throw notFound('Booking not found')
-      }
-
-      const reconciledBooking = existingBooking.status === 'pending'
-        ? await this.bookingRepo.update(bookingId, {
-            status: 'confirmed',
-          })
-        : existingBooking
-
-      if (reconciledBooking.status === 'confirmed') {
+      const reconciledBooking = await this.bookingRepo.confirmIfCurrentPaymentPaid(
+        bookingId, updatedPayment.id, paymentIntent.id
+      )
+      if (reconciledBooking?.status === 'confirmed') {
         try {
           await this.bookingConfirmationEmailService.sendIfNeeded(bookingId)
         } catch (error) {
@@ -597,21 +618,24 @@ export class PaymentService {
       payment = current
     }
 
-    const existingBooking = await this.bookingRepo.findForPaymentWebhook(payment.booking_id)
-    if (!existingBooking) {
-      throw new BookingConfirmationEmailDataError(
-        `Booking not found for paid payment ${payment.id}`
-      )
+    // The database locks and verifies the paid intent before confirming. A
+    // refund can win even after markPaidIfCurrent has returned successfully.
+    const booking = payment.status === 'paid'
+      ? await this.bookingRepo.confirmIfCurrentPaymentPaid(payment.booking_id, payment.id, paymentIntentId)
+      : null
+    if (!booking) {
+      const current = payment.status === 'refunded'
+        ? payment
+        : await this.paymentRepo.findByStripePaymentIntentId(paymentIntentId)
+      const existingBooking = await this.bookingRepo.findForPaymentWebhook(payment.booking_id)
+      if (!existingBooking) {
+        throw new BookingConfirmationEmailDataError(`Booking not found for paid payment ${payment.id}`)
+      }
+      if (!current || current.id !== payment.id || current.status !== 'refunded') {
+        throw new Error('Payment changed before booking confirmation')
+      }
+      return { payment: current, booking: existingBooking }
     }
-
-    if (payment.status === 'refunded') {
-      return { payment, booking: existingBooking }
-    }
-
-    // Reconcile a partial prior attempt without reversing terminal states.
-    const booking = existingBooking.status === 'pending'
-      ? await this.bookingRepo.confirmPendingForWebhook(payment.booking_id)
-      : existingBooking
 
     if (booking.status === 'confirmed') {
       const emailResult = await this.bookingConfirmationEmailService.sendIfNeeded(
@@ -670,7 +694,15 @@ export class PaymentService {
 
   // Stripe's charge.amount_refunded is the cumulative total in cents.
   async processRefundWebhook(paymentIntentId: string, totalRefundedCents: number): Promise<void> {
-    await this.paymentRepo.recordRefundTotal(paymentIntentId, totalRefundedCents / 100)
+    const total = totalRefundedCents / 100
+    if (await this.paymentRepo.recordRefundTotal(paymentIntentId, total)) return
+
+    const sessions = await stripe.checkout.sessions.list({ payment_intent: paymentIntentId, limit: 1 })
+    const sessionId = sessions.data[0]?.id
+    if (sessionId && await this.paymentRepo.recordRefundTotal(paymentIntentId, total, sessionId)) return
+
+    // Returning a non-2xx response lets Stripe retry after a concurrent binding.
+    throw new Error('Unmatched refund for Stripe payment intent')
   }
 
   /**

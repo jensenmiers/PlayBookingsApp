@@ -40,22 +40,16 @@ describe('BookingRepository.findByRenterWithVenue', () => {
 
 jest.mock('@/lib/supabase/admin', () => ({ createAdminClient: jest.fn() }))
 
-it('uses the webhook client and rereads a cancellation that beats confirmation', async () => {
+it('checks the current paid intent in the same transaction as confirmation', async () => {
   const cancelled = { id: 'booking-1', status: 'cancelled' }
-  const query = {
-    from: jest.fn().mockReturnThis(),
-    update: jest.fn().mockReturnThis(),
-    eq: jest.fn().mockReturnThis(),
-    select: jest.fn().mockReturnThis(),
-    maybeSingle: jest.fn()
-      .mockResolvedValueOnce({ data: null, error: null })
-      .mockResolvedValueOnce({ data: cancelled, error: null }),
-  }
-  jest.mocked(createAdminClient).mockReturnValue(query as never)
+  const rpc = jest.fn().mockReturnValue({
+    maybeSingle: jest.fn().mockResolvedValue({ data: cancelled, error: null }),
+  })
+  jest.mocked(createAdminClient).mockReturnValue({ rpc } as never)
 
-  await expect(new BookingRepository().confirmPendingForWebhook('booking-1')).resolves.toEqual(cancelled)
-  expect(query.update).toHaveBeenCalledWith({ status: 'confirmed' })
-  expect(query.eq).toHaveBeenCalledWith('id', 'booking-1')
-  expect(query.eq).toHaveBeenCalledWith('status', 'pending')
-  expect(query.maybeSingle).toHaveBeenCalledTimes(2)
+  await expect(new BookingRepository().confirmIfCurrentPaymentPaid('booking-1', 'pay-1', 'pi_1'))
+    .resolves.toEqual(cancelled)
+  expect(rpc).toHaveBeenCalledWith('confirm_current_paid_booking', {
+    p_booking_id: 'booking-1', p_payment_id: 'pay-1', p_intent_id: 'pi_1',
+  })
 })

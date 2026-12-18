@@ -67,6 +67,26 @@ describe('PaymentRepository', () => {
     expect(session ? query.eq : query.is).toHaveBeenCalledWith('stripe_checkout_session_id', session ?? null)
   })
 
+  it('binds an early refund only to the matching session with no intent yet', async () => {
+    const query = {
+      from: jest.fn().mockReturnThis(),
+      update: jest.fn().mockReturnThis(),
+      or: jest.fn().mockReturnThis(),
+      eq: jest.fn().mockReturnThis(),
+      is: jest.fn().mockReturnThis(),
+      count: 1,
+      error: null,
+    }
+    jest.mocked(createAdminClient).mockReturnValue(query as never)
+
+    await expect(paymentRepo.recordRefundTotal('pi_A', 25, 'cs_A')).resolves.toBe(true)
+    expect(query.eq).toHaveBeenCalledWith('stripe_checkout_session_id', 'cs_A')
+    expect(query.is).toHaveBeenCalledWith('stripe_payment_intent_id', null)
+    expect(query.update).toHaveBeenCalledWith(expect.objectContaining({
+      status: 'refunded', stripe_payment_intent_id: 'pi_A', refund_amount: 25,
+    }), { count: 'exact' })
+  })
+
   describe('findByStripeSetupIntentId', () => {
     it('should return payment when found', async () => {
       const payment = createPayment({ stripe_setup_intent_id: 'seti_abc123' })
