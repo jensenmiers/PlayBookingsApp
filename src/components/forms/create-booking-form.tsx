@@ -6,7 +6,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { format } from 'date-fns'
 
@@ -125,11 +125,10 @@ export function CreateBookingForm({
     },
   })
 
-  const watchedVenueId = form.watch('venue_id')
-  const watchedDate = form.watch('date')
-  const watchedStartTime = form.watch('start_time')
-  const watchedEndTime = form.watch('end_time')
-  const watchedRecurringType = form.watch('recurring_type')
+  const [watchedVenueId, watchedDate, watchedStartTime, watchedEndTime, watchedRecurringType] = useWatch({
+    control: form.control,
+    name: ['venue_id', 'date', 'start_time', 'end_time', 'recurring_type'],
+  })
 
   // Auto-check conflicts when relevant fields change
   useEffect(() => {
