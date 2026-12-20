@@ -39,7 +39,9 @@ Requests lead because they are the earliest honest signal that someone wants thi
 
 - Request vs instant (Dec 8, updated Dec 12, 2026): FPCH stays request-to-book. Every page says so plainly and promises only what we keep. Today the copy says the church confirms within 24 hours. Once measured answer times support it, copy may say "usually within a few hours, always within 24". Revisit when Rocco offers pre-approved windows.
 - Response speed (Dec 12, 2026): the goal is 1 to 2 hours, and 4 is good. Jensen is one person with one venue. CatchCorner may only answer during business hours (unverified; it may apply only to its instant-booking venues). If we really answer fast, including evenings, that is a possible differentiator. Do not claim it in public copy until we keep it.
-- Insurance (Dec 8, updated Dec 12, 2026): firm requirement. The church must be listed as additional insured. This is what Rocco told Jensen verbally. Say it once, plainly, before the renter submits. Do not state limits, a certificate form, or "verified before confirmation" until Rocco gives them in writing. Jensen will not ask Rocco for the requirement in writing yet. Requests are the north star, so detailed insurance work is de-emphasized for now.
+- Insurance (confirmed in writing): FPCH confirmed that listing the church as an additional insured on the renter's policy meets its insurance requirement. Coordinate insurance manually outside the request flow. Do not specify coverage limits, certificate formats, or verification deadlines unless FPCH confirms them in writing.
+  - Show this once before submission: "To meet the venue's insurance requirement, list First Presbyterian Church of Hollywood as an additional insured on your policy."
+  - In the same block, add: "If you need coverage for one day, ask an insurance provider whether a single-event policy can cover your activity and list the church as an additional insured."
 - Manual Rocco loop (Dec 8, updated Dec 12, 2026): stays manual. Jensen forwards every request to Rocco, even when he is unavailable. Each forward uses one fixed format, and answer time is measured. Lead sourcing is out of scope for now.
 - Price (Dec 8, updated Dec 12, 2026): $100/hr fixed. No request-count threshold is needed before testing pricing. A weekly slot is the likely first test, ahead of packages. Neither is in this phase.
 - Hours accuracy (Dec 8): the venue page shows synced open windows. Rocco's answer outranks the sync. A declined synced window is logged as an accuracy miss.
@@ -104,7 +106,7 @@ Do:
 Product rules:
 - State whether a venue is request-to-book or instant, and never imply the other.
 - Promise only response times we measure and keep.
-- Say what insurance is required only as far as the venue has stated it in writing. Today: the church must be listed as additional insured.
+- State only insurance requirements the venue has confirmed in writing. Present single-event coverage as an option to explore, without promising that a particular policy qualifies.
 
 Note for the repo: the app enforces spacing and color tokens with npm run lint:design-system (see docs/design-system). Where these rules and the enforced lint conflict, the lint wins, and the conflict should be reported.
 
@@ -112,7 +114,7 @@ Note for the repo: the app enforces spacing and color tokens with npm run lint:d
 
 - Weenies (clear landmarks): the open-hours block and one Request this time button are the landmark. After submit, say what happens next and by when. Phase 1, with after-submit wording in Phase 2.
 - Endless forgiveness: no dead ends. Phase 1.
-- Sawtooth difficulty: picking a time is easy (next open date, 1 hour default). Insurance is the hard step, stated once in plain words before submit. Never hidden or softened. Phases 1 and 2.
+- Sawtooth difficulty: picking a time is easy (next open date, 1 hour default). Explain how to meet the insurance requirement before submission. Renters can request a time without providing proof of coverage. Phases 1 and 2.
 - Achievable goals: the request is a short run of small steps, each finishable in seconds. Phase 2.
 - Clever social: Copy link for the group chat sends the exact date and time. No viewer counts or fake activity. Phase 1.
 - Save havens: if Rocco declines a time, the reply offers the nearest real open windows as links. Phase 3.
@@ -124,7 +126,7 @@ Note for the repo: the app enforces spacing and color tokens with npm run lint:d
 - No renters arrive. Distribution is the biggest risk. Response: outreach once Phase 1 is complete (maybe Phase 2).
 - One bad confirmation burns Rocco's trust. Rocco's answer always outranks the sync. Measure request accuracy.
 - Hours drift, because the sync copies CatchCorner, not the church. Log every miss. Revisit the sync if misses pass 1 in 10.
-- The insurance wall: crews without a policy leave. Deferred on Dec 12, 2026. Revisit when requests stall on insurance.
+- Crews without a policy may leave or struggle to confirm a booking. Revisit insurance support if requests or confirmations stall over coverage.
 - The manual loop is slow, so a faster-response claim fails. Use one fixed forward template. Automate only after the metric works.
 - Wrong customer. The ICP is unproven. Compare segments when outreach starts.
 - One venue is a single point of failure. Keep the relationship warm.
@@ -146,9 +148,9 @@ A test of the hardest question: will real crews request this gym when we reach o
 
 ## 13. Phases
 
-- Phase 0, measure and write down the rules. Done looks like: the leading metric is chosen (3 real requests per week), current real requests are counted (0 as of Dec 12, 2026), the design and product rules are in the repo, and the request-forward template exists. The written insurance ask to Rocco is deferred.
+- Phase 0, measure and write down the rules. Done looks like: the leading metric is chosen (3 real requests per week), current real requests are counted (0 as of Dec 12, 2026), the design and product rules are in the repo, and the request-forward template exists.
 - Phase 1, see it and pick it. Done looks like: the venue page shows the synced open windows, defaults to the next open date, and a 9 AM start gives a 1 hour, $100 request. Includes the copy-link and no-dead-end behavior.
-- Phase 2, trust it. Done looks like: the request-only promise is honest everywhere, insurance is explained once before submit, response-time copy promises only what we keep, and the Carlos Ave entrance and parking show in one essentials block. The homepage FAQ no longer promises instant booking.
+- Phase 2, trust it. Done looks like: the request-only promise is honest everywhere, response-time copy promises only what we keep, and the Carlos Ave entrance and parking show in one essentials block. Show the insurance requirement and single-event option together once before submission. No insurance upload or acknowledgment checkbox is required. The homepage FAQ no longer promises instant booking.
 - Phase 3, learn and strip down. Optional, and after outreach starts. Done looks like: a quiet "Tell us why" modal on abandon, and the extra borders, chips and generic FAQ are gone.
 
 Outreach starts after Phase 1 is complete, and maybe after Phase 2.
