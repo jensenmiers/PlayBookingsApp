@@ -19,3 +19,16 @@ it.each([
     expect.objectContaining({ method: 'POST', body: JSON.stringify(body) })
   )
 })
+
+it('sends the decline category with the reason', async () => {
+  mockFetch.mockResolvedValue({ ok: true, json: async () => ({ success: true, data: [] }) })
+  const { result } = renderHook(() => useAdminVenueBookings('venue-1'))
+  await waitFor(() => expect(result.current.data).toEqual([]))
+
+  await result.current.decideRequest('booking-1', 'decline', 'Church event', 'time_unavailable')
+
+  expect(mockFetch).toHaveBeenLastCalledWith(
+    '/api/admin/venues/venue-1/bookings/booking-1/decline-request',
+    expect.objectContaining({ body: JSON.stringify({ reason: 'Church event', category: 'time_unavailable' }) })
+  )
+})

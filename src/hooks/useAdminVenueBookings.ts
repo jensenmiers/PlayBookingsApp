@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import type { AdminVenueBookingFeedItem } from '@/types/api'
+import type { AdminVenueBookingFeedItem, DeclineCategory } from '@/types/api'
 
 interface AsyncState<T> {
   data: T | null
@@ -80,7 +80,8 @@ export function useAdminVenueBookings(venueId: string | null) {
   const decideRequest = useCallback(async (
     bookingId: string,
     decision: 'confirm' | 'decline' | 'cancel',
-    reason?: string
+    reason?: string,
+    category?: DeclineCategory
   ): Promise<{ success: boolean; error: string | null; message: string | null }> => {
     if (!venueId) {
       return { success: false, error: 'Venue is required', message: null }
@@ -95,6 +96,7 @@ export function useAdminVenueBookings(venueId: string | null) {
           body: JSON.stringify({
             cancelConfirmed: decision === 'cancel' ? true : undefined,
             reason: decision !== 'confirm' ? reason?.trim() || undefined : undefined,
+            category: decision === 'decline' ? category : undefined,
           }),
         }
       )

@@ -100,6 +100,7 @@ const pendingBooking = {
   start_time: '10:00:00',
   end_time: '12:00:00',
   status: 'pending',
+  created_at: '2026-11-25T17:00:00+00:00',
 }
 
 function setup(clientOptions: Parameters<typeof makeAdminClient>[0]) {
@@ -137,6 +138,7 @@ describe('BookingRequestService', () => {
       booking: expect.objectContaining({ status: 'confirmed' }),
       previousStatus: 'pending',
       emailSent: true,
+      answerMinutes: expect.any(Number),
     })
   })
 
@@ -163,6 +165,62 @@ describe('BookingRequestService', () => {
     }))
     expect(requestEmail.sendDeclined).toHaveBeenCalledWith('booking-1', 'Church event that morning', { wasConfirmed: false })
     expect(result.emailSent).toBe(true)
+  })
+
+  describe('request metrics', () => {
+    const decision = { venueId: 'venue-1', bookingId: 'booking-1', adminUserId: 'admin-1' }
+
+    beforeEach(() => {
+      jest.useFakeTimers({ now: new Date('2026-11-25T18:35:20Z') })
+    })
+    afterEach(() => {
+      jest.useRealTimers()
+    })
+
+    it('records the whole minutes from request to confirm', async () => {
+      const { service, admin } = setup({
+        booking: pendingBooking,
+        updatedBooking: { ...pendingBooking, status: 'confirmed' },
+      })
+
+      const result = await service.confirm(decision)
+
+      expect(result.answerMinutes).toBe(95)
+      expect(admin.auditInsert.mock.calls[0][0].new_values).toMatchObject({ answer_minutes: 95 })
+    })
+
+    it('records the answer time and the internal category on a decline, without emailing the category', async () => {
+      const { service, admin, requestEmail } = setup({
+        booking: pendingBooking,
+        updatedBooking: { ...pendingBooking, status: 'cancelled' },
+      })
+
+      const result = await service.decline({ ...decision, category: 'time_unavailable' })
+
+      expect(result.answerMinutes).toBe(95)
+      expect(admin.auditInsert.mock.calls[0][0].new_values).toMatchObject({
+        request_decision: 'declined',
+        answer_minutes: 95,
+        decline_category: 'time_unavailable',
+      })
+      expect(requestEmail.sendDeclined).toHaveBeenCalledWith('booking-1', null, { wasConfirmed: false })
+    })
+
+    it('records neither when the venue cancels a confirmed booking, which is not an answer', async () => {
+      const confirmed = { ...pendingBooking, status: 'confirmed' }
+      const { service, admin } = setup({
+        booking: confirmed,
+        updatedBooking: { ...confirmed, status: 'cancelled' },
+      })
+
+      const result = await service.decline({ ...decision, cancelConfirmed: true, category: 'other' })
+
+      expect(result.answerMinutes).toBeNull()
+      const logged = admin.auditInsert.mock.calls[0][0].new_values
+      expect(logged.request_decision).toBe('cancelled_by_venue')
+      expect(logged).not.toHaveProperty('answer_minutes')
+      expect(logged).not.toHaveProperty('decline_category')
+    })
   })
 
   it('keeps the decision when the email fails and reports it', async () => {

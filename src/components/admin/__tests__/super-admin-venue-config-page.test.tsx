@@ -1250,24 +1250,26 @@ describe('SuperAdminVenueConfigPage', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
 
       await waitFor(() => {
-        expect(mockDecideRequest).toHaveBeenCalledWith('booking-request', 'confirm', undefined)
+        expect(mockDecideRequest).toHaveBeenCalledWith('booking-request', 'confirm', undefined, undefined)
         expect(mockBookingsRefetch).toHaveBeenCalled()
       })
       expect(await screen.findByText('Request confirmed')).toBeInTheDocument()
     })
 
-    it('declines a request with a reason', async () => {
+    it('declines a request with a category and a reason', async () => {
       mockDecideRequest.mockResolvedValue({ success: true, error: null, message: 'Request declined' })
       await openBookingsTab()
 
       fireEvent.click(screen.getByRole('button', { name: 'Decline' }))
+      expect(screen.getByRole('button', { name: 'Send decline' })).toBeDisabled()
+      fireEvent.change(screen.getByLabelText('Why are you declining?'), { target: { value: 'time_unavailable' } })
       fireEvent.change(screen.getByLabelText(/reason for the renter/i), {
         target: { value: 'Church event that morning' },
       })
       fireEvent.click(screen.getByRole('button', { name: 'Send decline' }))
 
       await waitFor(() => {
-        expect(mockDecideRequest).toHaveBeenCalledWith('booking-request', 'decline', 'Church event that morning')
+        expect(mockDecideRequest).toHaveBeenCalledWith('booking-request', 'decline', 'Church event that morning', 'time_unavailable')
       })
       expect(await screen.findByText('Request declined')).toBeInTheDocument()
     })
@@ -1286,13 +1288,14 @@ describe('SuperAdminVenueConfigPage', () => {
 
       expect(screen.queryByRole('button', { name: 'Confirm' })).not.toBeInTheDocument()
       fireEvent.click(screen.getByRole('button', { name: 'Cancel booking' }))
+      expect(screen.queryByLabelText('Why are you declining?')).not.toBeInTheDocument()
       fireEvent.change(screen.getByLabelText(/reason for the renter/i), {
         target: { value: 'Gym floor repairs' },
       })
       fireEvent.click(screen.getByRole('button', { name: 'Send cancellation' }))
 
       await waitFor(() => {
-        expect(mockDecideRequest).toHaveBeenCalledWith('booking-request', 'cancel', 'Gym floor repairs')
+        expect(mockDecideRequest).toHaveBeenCalledWith('booking-request', 'cancel', 'Gym floor repairs', undefined)
         expect(mockBookingsRefetch).toHaveBeenCalled()
       })
       expect(await screen.findByText('Booking cancelled')).toBeInTheDocument()

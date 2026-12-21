@@ -22,7 +22,7 @@ export async function POST(_request: Request, context: RouteContext): Promise<Re
     captureAfterResponse({
       distinctId: auth.userId,
       event: 'booking_request_confirmed',
-      properties: { venue_id: venueId, booking_id: bookingId },
+      properties: { venue_id: venueId, booking_id: bookingId, answer_minutes: result.answerMinutes },
     })
 
     const response: ApiResponse<BookingRequestDecisionResult> = {

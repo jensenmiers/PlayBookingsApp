@@ -50,7 +50,11 @@ describe('booking request decision routes', () => {
   })
 
   it('confirms a request as the signed-in super admin', async () => {
-    mockConfirm.mockResolvedValue({ booking: { id: 'booking-1', status: 'confirmed' }, emailSent: true })
+    mockConfirm.mockResolvedValue({
+      booking: { id: 'booking-1', status: 'confirmed' },
+      emailSent: true,
+      answerMinutes: 95,
+    })
 
     const response = await confirmPOST(post(), context)
     const json = await response.json()
@@ -58,7 +62,10 @@ describe('booking request decision routes', () => {
     expect(response.status).toBe(200)
     expect(mockConfirm).toHaveBeenCalledWith({ venueId: 'venue-1', bookingId: 'booking-1', adminUserId: 'admin-1' })
     expect(json.message).toBe('Request confirmed')
-    expect(mockCapture).toHaveBeenCalledWith(expect.objectContaining({ event: 'booking_request_confirmed' }))
+    expect(mockCapture).toHaveBeenCalledWith(expect.objectContaining({
+      event: 'booking_request_confirmed',
+      properties: expect.objectContaining({ answer_minutes: 95 }),
+    }))
   })
 
   it('says so when the confirmation email was not sent', async () => {
@@ -92,6 +99,32 @@ describe('booking request decision routes', () => {
       adminUserId: 'admin-1',
       reason: 'Church event',
     })
+  })
+
+  it('passes the decline category on and reports it with the answer time', async () => {
+    mockDecline.mockResolvedValue({
+      booking: { id: 'booking-1', status: 'cancelled' },
+      previousStatus: 'pending',
+      emailSent: true,
+      answerMinutes: 95,
+    })
+
+    const response = await declinePOST(post({ category: 'time_unavailable' }), context)
+
+    expect(response.status).toBe(200)
+    expect(mockDecline).toHaveBeenCalledWith(expect.objectContaining({ category: 'time_unavailable' }))
+    expect(mockCapture).toHaveBeenCalledWith(expect.objectContaining({
+      event: 'booking_request_declined',
+      properties: expect.objectContaining({ answer_minutes: 95, decline_category: 'time_unavailable' }),
+    }))
+  })
+
+  it('rejects an unknown decline category', async () => {
+    const response = await declinePOST(post({ category: 'weather' }), context)
+
+    expect(response.status).toBe(400)
+    expect((await response.json()).error.message).toBe('Unknown decline category')
+    expect(mockDecline).not.toHaveBeenCalled()
   })
 
   it('says the booking was cancelled when the declined booking was already confirmed', async () => {

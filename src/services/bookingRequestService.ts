@@ -4,6 +4,7 @@ import { formatBookingTimeRange } from '@/emails/booking-confirmation-email'
 import { isPastBookingStart } from '@/utils/dateHelpers'
 import { badRequest, conflict, notFound } from '@/utils/errorHandling'
 import type { Booking } from '@/types'
+import type { DeclineCategory } from '@/types/api'
 import { BookingConfirmationEmailService } from './bookingConfirmationEmailService'
 import { BookingRequestEmailService } from './bookingRequestEmailService'
 
@@ -27,6 +28,8 @@ export interface BookingRequestDecisionResult {
   booking: Booking
   previousStatus: Booking['status']
   emailSent: boolean
+  /** Whole minutes from request to answer; null when a confirmed booking is cancelled. */
+  answerMinutes: number | null
 }
 
 interface BookingRequestServiceDependencies {
@@ -50,14 +53,22 @@ export class BookingRequestService {
     return this.decide('confirm', input)
   }
 
-  decline(input: DecisionInput & { reason?: string | null; cancelConfirmed?: boolean }): Promise<BookingRequestDecisionResult> {
-    return this.decide(input.cancelConfirmed === true ? 'cancel' : 'decline', input, input.reason?.trim() || null)
+  decline(
+    input: DecisionInput & { reason?: string | null; category?: DeclineCategory; cancelConfirmed?: boolean }
+  ): Promise<BookingRequestDecisionResult> {
+    return this.decide(
+      input.cancelConfirmed === true ? 'cancel' : 'decline',
+      input,
+      input.reason?.trim() || null,
+      input.category ?? null
+    )
   }
 
   private async decide(
     decision: Decision,
     { venueId, bookingId, adminUserId }: DecisionInput,
-    reason: string | null = null
+    reason: string | null = null,
+    category: DeclineCategory | null = null
   ): Promise<BookingRequestDecisionResult> {
     const supabase = this.adminClient()
 
@@ -143,9 +154,10 @@ export class BookingRequestService {
     }
 
     const nextStatus = decision === 'confirm' ? 'confirmed' : 'cancelled'
+    const answeredAt = new Date()
     const { data: updated, error: updateError } = await supabase
       .from('bookings')
-      .update({ status: nextStatus, updated_at: new Date().toISOString() })
+      .update({ status: nextStatus, updated_at: answeredAt.toISOString() })
       .eq('id', bookingId)
       .eq('status', booking.status)
       .select('*')
@@ -156,6 +168,10 @@ export class BookingRequestService {
     if (!updated) {
       throw conflict('This request was already answered')
     }
+
+    const answerMinutes = decision === 'cancel'
+      ? null
+      : Math.round((answeredAt.getTime() - new Date(booking.created_at).getTime()) / 60_000)
 
     // audit_logs.action only allows create/update/delete, so the decision itself goes in new_values.
     const { error: auditError } = await supabase
@@ -169,6 +185,8 @@ export class BookingRequestService {
           ...updated,
           request_decision: decision === 'confirm' ? 'confirmed' : wasConfirmed ? 'cancelled_by_venue' : 'declined',
           ...(decision !== 'confirm' ? { decline_reason: reason } : {}),
+          ...(decision === 'decline' ? { decline_category: category } : {}),
+          ...(answerMinutes !== null ? { answer_minutes: answerMinutes } : {}),
         },
         user_id: adminUserId,
       })
@@ -190,6 +208,6 @@ export class BookingRequestService {
       console.error(`Booking request ${decision} email failed`, error)
     }
 
-    return { booking: updated as Booking, previousStatus: booking.status, emailSent }
+    return { booking: updated as Booking, previousStatus: booking.status, emailSent, answerMinutes }
   }
 }

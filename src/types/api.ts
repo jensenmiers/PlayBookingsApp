@@ -186,3 +186,6 @@ export type AdminVenueAvailabilityPreviewResponse = ApiResponse<{
   changed_day_count: number
   has_unpublished_changes: boolean
 }>
+
+/** Why a request was declined. Internal only, never emailed. `time_unavailable` counts as a request accuracy miss. */
+export type DeclineCategory = 'time_unavailable' | 'other'
