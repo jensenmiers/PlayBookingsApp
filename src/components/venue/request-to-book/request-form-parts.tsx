@@ -136,6 +136,27 @@ export function RequestTimeFields({ form }: { form: RequestToBookForm }) {
         </div>
       </div>
 
+      <div role="group" aria-label="Length" className="flex gap-xs">
+        {[1, 2].map((durationHours) => {
+          const available = form.endOptions.includes(toHour(form.startTime) + durationHours)
+          const selected = available && form.hours === durationHours
+          return (
+            <button
+              key={durationHours}
+              type="button"
+              aria-pressed={selected}
+              disabled={!available}
+              onClick={() => form.setDuration(durationHours)}
+              className={`min-h-11 rounded-full px-l text-sm font-medium transition-colors disabled:opacity-40 ${
+                selected ? 'bg-secondary-700 text-secondary-50' : 'text-secondary-50/70 hover:text-secondary-50'
+              }`}
+            >
+              {durationHours === 1 ? '1 hour' : '2 hours'}
+            </button>
+          )
+        })}
+      </div>
+
       {form.startOptions.length === 0 ? (
         <p className="text-sm text-secondary-50/60">The venue isn&apos;t open on this day. Try another date.</p>
       ) : null}

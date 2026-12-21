@@ -93,6 +93,73 @@ describe('RequestToBookPage (desktop)', () => {
     expect(asteriskFor('request-phone')).toBeInTheDocument()
   })
 
+  it('keeps a 1 hour request when the start time moves earlier', () => {
+    render(<RequestToBookPage venue={venue} venueSlug="church" initial={{ date: '2026-11-28' }} />)
+
+    fireEvent.change(screen.getByLabelText('Start time'), { target: { value: '09:00' } })
+
+    expect(screen.getByLabelText('End time')).toHaveValue('10:00')
+    expect(screen.getByText('$100.00')).toBeInTheDocument()
+  })
+
+  it('keeps the chosen length when the start time changes', () => {
+    render(
+      <RequestToBookPage
+        venue={venue}
+        venueSlug="church"
+        initial={{ date: '2026-11-28', startTime: '18:00', endTime: '20:00' }}
+      />
+    )
+
+    fireEvent.change(screen.getByLabelText('Start time'), { target: { value: '09:00' } })
+
+    expect(screen.getByLabelText('End time')).toHaveValue('11:00')
+  })
+
+  it('ends at closing time when the chosen length runs past it', () => {
+    render(
+      <RequestToBookPage
+        venue={venue}
+        venueSlug="church"
+        venueAdminConfig={{ operating_hours: [{ day_of_week: 6, start_time: '08:00:00', end_time: '12:00:00' }] }}
+        initial={{ date: '2026-11-28', startTime: '08:00', endTime: '10:00' }}
+      />
+    )
+
+    fireEvent.change(screen.getByLabelText('Start time'), { target: { value: '11:00' } })
+
+    expect(screen.getByLabelText('End time')).toHaveValue('12:00')
+  })
+
+  it('switches between 1 and 2 hours in one tap', () => {
+    render(<RequestToBookPage venue={venue} venueSlug="church" initial={{ date: '2026-11-28' }} />)
+
+    expect(screen.getByRole('button', { name: '1 hour' })).toHaveAttribute('aria-pressed', 'true')
+
+    fireEvent.click(screen.getByRole('button', { name: '2 hours' }))
+
+    expect(screen.getByLabelText('End time')).toHaveValue('20:00')
+    expect(screen.getByText('$200.00')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '2 hours' })).toHaveAttribute('aria-pressed', 'true')
+
+    fireEvent.click(screen.getByRole('button', { name: '1 hour' }))
+
+    expect(screen.getByLabelText('End time')).toHaveValue('19:00')
+  })
+
+  it('disables 2 hours when it would run past closing time', () => {
+    render(
+      <RequestToBookPage
+        venue={venue}
+        venueSlug="church"
+        venueAdminConfig={{ operating_hours: [{ day_of_week: 6, start_time: '08:00:00', end_time: '12:00:00' }] }}
+        initial={{ date: '2026-11-28', startTime: '11:00', endTime: '12:00' }}
+      />
+    )
+
+    expect(screen.getByRole('button', { name: '2 hours' })).toBeDisabled()
+  })
+
   it('sends the request and shows the received screen', async () => {
     render(
       <RequestToBookPage

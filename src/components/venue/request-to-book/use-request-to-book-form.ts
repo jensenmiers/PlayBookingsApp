@@ -163,11 +163,17 @@ export function useRequestToBookForm({
     onResume: handleResumeRequest,
   })
 
+  /** Moves the start and keeps the chosen length (1 hour by default), ending no later than closing time. */
   const changeStartTime = (value: string) => {
+    const start = toHour(value)
+    const windowForStart = openWindows.find((openWindow) => start >= openWindow.open && start < openWindow.close)
+    const end = start + (hours > 0 ? hours : 1)
     setStartTime(value)
-    if (toHour(endTime) <= toHour(value)) {
-      setEndTime(hourToTime(toHour(value) + 1))
-    }
+    setEndTime(hourToTime(windowForStart ? Math.min(end, windowForStart.close) : start + 1))
+  }
+
+  const setDuration = (durationHours: number) => {
+    setEndTime(hourToTime(toHour(startTime) + durationHours))
   }
 
   const applyHint = (hint: OperatingHourWindow) => {
@@ -266,6 +272,7 @@ export function useRequestToBookForm({
     changeStartTime,
     endTime,
     setEndTime,
+    setDuration,
     startOptions,
     endOptions,
     activityChoice,
