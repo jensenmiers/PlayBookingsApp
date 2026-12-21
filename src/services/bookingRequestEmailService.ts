@@ -193,7 +193,7 @@ export class BookingRequestEmailService {
         '',
         'WHAT TO DO NEXT',
         `1. Check this time with ${record.venueName}.`,
-        "   Copy only the block above. It leaves out the renter's email and phone.",
+        '   Copy only the block above. Check the Message line for contact details first.',
         '2. Confirm or decline it in Super Admin, on the venue\'s Bookings tab:',
         `   ${this.config.appUrl}/super-admin`,
         '   The renter is emailed either way, and you get a copy.',

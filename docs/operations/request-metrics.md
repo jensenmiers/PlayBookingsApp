@@ -94,6 +94,13 @@ At a few requests a week, one request moves the percentages a lot.
 Super Admin). It is not a decline: the booking still counts as `confirmed`, and it changes neither
 accuracy nor answer time.
 
+## Answer from the Super Admin Bookings tab
+
+The query only recognizes answers and cancellations made on that tab. If an admin or the venue owner
+cancels from My Bookings instead, it shows up as `withdrawn_by_renter`, or not at all for a confirmed
+booking. The tab also only offers Confirm and Decline before the requested time, so a request that
+passes unanswered stays in `still_waiting` and never reaches the median or accuracy.
+
 ## Excluding test requests
 
 Make test requests only from an account listed in `test_emails`. To add another account, add its

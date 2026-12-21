@@ -119,6 +119,19 @@ describe('booking request decision routes', () => {
     }))
   })
 
+  it('reports no decline category when a confirmed booking is cancelled', async () => {
+    mockDecline.mockResolvedValue({
+      booking: { id: 'booking-1', status: 'cancelled' },
+      previousStatus: 'confirmed',
+      emailSent: true,
+      answerMinutes: null,
+    })
+
+    await declinePOST(post({ cancelConfirmed: true, category: 'other' }), context)
+
+    expect(mockCapture.mock.calls[0][0].properties.decline_category).toBeUndefined()
+  })
+
   it('rejects an unknown decline category', async () => {
     const response = await declinePOST(post({ category: 'weather' }), context)
 

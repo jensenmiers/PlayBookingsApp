@@ -97,6 +97,7 @@ describe('BookingRequestEmailService', () => {
       expect(block).toContain('Activity:   Not given')
       expect(block).toContain('Message:    None')
       expect(block).not.toContain('renter@example.com')
+      expect(send.mock.calls[0][0].text).toContain('Check the Message line for contact details first.')
     })
 
     it('leaves out the insurance line when the venue does not require insurance', async () => {

@@ -57,7 +57,7 @@ export async function POST(request: Request, context: RouteContext): Promise<Res
         booking_id: bookingId,
         was_confirmed: result.previousStatus === 'confirmed',
         answer_minutes: result.answerMinutes,
-        decline_category: parsed.data.category,
+        decline_category: result.previousStatus === 'confirmed' ? undefined : parsed.data.category,
       },
     })
 

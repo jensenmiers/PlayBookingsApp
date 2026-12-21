@@ -5,8 +5,8 @@ The "ACTION NEEDED: new court request" email already contains it, filled in.
 
 ## What to do
 
-1. Open the email and copy everything between `--- FORWARD TO THE CHURCH ---` and `--- END ---`.
-2. Paste it into a message to Rocco, unchanged.
+1. Open the email and read the Message line. It is the renter's own words, so remove any phone number or email in it.
+2. Copy everything between `--- FORWARD TO THE CHURCH ---` and `--- END ---` and paste it into a message to Rocco. Leave the rest unchanged.
 3. When Rocco answers, click **Confirm** or **Decline** in Super Admin straight away.
 
 Copy the block rather than forwarding the whole email. The rest of the email has the renter's
@@ -27,7 +27,7 @@ Insurance:  First Presbyterian Church of Hollywood must be listed as an addition
 ```
 
 - **Name** is the renter's first name only.
-- **Message** is exactly what the renter typed, so check it for contact details before you send it.
+- **Message** is exactly what the renter typed.
 - A blank name or activity shows `Not given`, and a blank message shows `None`.
 - **Insurance** appears while the venue is set to require insurance. FPCH is.
 

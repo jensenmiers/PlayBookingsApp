@@ -1262,7 +1262,7 @@ describe('SuperAdminVenueConfigPage', () => {
 
       fireEvent.click(screen.getByRole('button', { name: 'Decline' }))
       expect(screen.getByRole('button', { name: 'Send decline' })).toBeDisabled()
-      fireEvent.change(screen.getByLabelText('Why are you declining?'), { target: { value: 'time_unavailable' } })
+      fireEvent.change(screen.getByLabelText(/why are you declining/i), { target: { value: 'time_unavailable' } })
       fireEvent.change(screen.getByLabelText(/reason for the renter/i), {
         target: { value: 'Church event that morning' },
       })
@@ -1288,7 +1288,7 @@ describe('SuperAdminVenueConfigPage', () => {
 
       expect(screen.queryByRole('button', { name: 'Confirm' })).not.toBeInTheDocument()
       fireEvent.click(screen.getByRole('button', { name: 'Cancel booking' }))
-      expect(screen.queryByLabelText('Why are you declining?')).not.toBeInTheDocument()
+      expect(screen.queryByLabelText(/why are you declining/i)).not.toBeInTheDocument()
       fireEvent.change(screen.getByLabelText(/reason for the renter/i), {
         target: { value: 'Gym floor repairs' },
       })

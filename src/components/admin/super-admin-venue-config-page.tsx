@@ -2355,7 +2355,7 @@ export function SuperAdminVenueConfigPage() {
                                       {isPendingRequest ? (
                                         <>
                                           <label htmlFor={`decline-category-${booking.id}`} className="text-xs text-secondary-50/70">
-                                            Why are you declining?
+                                            Why are you declining? (not sent to the renter)
                                           </label>
                                           <select
                                             id={`decline-category-${booking.id}`}
@@ -2366,7 +2366,7 @@ export function SuperAdminVenueConfigPage() {
                                               category: event.target.value as DeclineCategory,
                                             })}
                                           >
-                                            <option value="" disabled>Choose one (not sent to the renter)</option>
+                                            <option value="" disabled>Choose one</option>
                                             <option value="time_unavailable">The church can&apos;t do this time</option>
                                             <option value="other">Something else</option>
                                           </select>
