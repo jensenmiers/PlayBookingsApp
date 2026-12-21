@@ -63,6 +63,15 @@ export function RequestToBookPanel({
     setSheetOpen(true)
   }
 
+  const handleSend = () => {
+    // The time can pass while the sheet is open; its fields are on the card behind it.
+    if (!form.checkTime()) {
+      setSheetOpen(false)
+      return
+    }
+    void form.submit()
+  }
+
   return (
     <div className="p-xl">
       <div className="min-w-0 space-y-s">
@@ -100,7 +109,7 @@ export function RequestToBookPanel({
                 <RequestDetailsFields form={form} />
                 <RequestPriceSummary form={form} hourlyRate={venue.hourly_rate} />
                 <RequestFormError message={form.error} />
-                <Button type="button" className="w-full" onClick={() => void form.submit()} disabled={form.sending}>
+                <Button type="button" className="w-full" onClick={handleSend} disabled={form.sending}>
                   {form.sending ? 'Sending...' : 'Send request'}
                 </Button>
               </div>

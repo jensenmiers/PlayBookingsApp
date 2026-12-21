@@ -72,7 +72,7 @@ export function RequestTimeFields({ form }: { form: RequestToBookForm }) {
             aria-required="true"
             min={form.minimumRequestDate}
             value={form.date}
-            onChange={(event) => form.setDate(event.target.value)}
+            onChange={(event) => form.changeDate(event.target.value)}
             onClick={(event) => event.currentTarget.showPicker?.()}
             className={`${fieldClassName} ${form.date ? 'text-transparent' : ''}`}
           />
@@ -151,8 +151,23 @@ export function RequestTimeFields({ form }: { form: RequestToBookForm }) {
         })}
       </div>
 
-      {form.startOptions.length === 0 ? (
-        <p className="text-sm text-secondary-50/60">The venue isn&apos;t open on this day. Try another date.</p>
+      {form.unavailableDay ? (
+        <div className="space-y-s">
+          <p className="text-sm text-secondary-50/60">
+            {form.unavailableDay === 'too_soon'
+              ? "It's too late to request this day. Try a later date."
+              : "The venue isn't open on this day. Try another date."}
+          </p>
+          {form.nextOpening ? (
+            <Button type="button" variant="outline" onClick={form.applyNextOpening}>
+              Use {formatShortDate(form.nextOpening.date)} at {formatTime(form.nextOpening.startTime)}
+            </Button>
+          ) : null}
+        </div>
+      ) : form.startProblem === 'too_soon' ? (
+        <p className="text-sm text-secondary-50/60">
+          It&apos;s too late to request {formatTime(form.startTime)}. Choose a later time.
+        </p>
       ) : null}
     </div>
   )
