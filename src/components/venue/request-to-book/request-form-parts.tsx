@@ -8,8 +8,6 @@ import { formatTime } from '@/utils/dateHelpers'
 import {
   OTHER_ACTIVITY,
   REQUEST_ACTIVITY_OPTIONS,
-  hourToTime,
-  toHour,
   type RequestToBookForm,
 } from './use-request-to-book-form'
 import { formatCurrency } from '@/utils/currency'
@@ -21,10 +19,6 @@ const fieldClassName = 'box-border block w-full min-w-0 max-w-full appearance-no
 const fieldWrapperClassName = 'relative w-full min-w-0 max-w-full overflow-hidden rounded-lg'
 const selectClassName = 'flex h-11 w-full min-w-0 rounded-lg border border-secondary-50/10 bg-secondary-800 px-l text-base text-secondary-50 shadow-xs outline-none transition-[color,box-shadow] focus-visible:border-primary-400 focus-visible:ring-[3px] focus-visible:ring-primary-400/30 md:text-sm'
 const textareaClassName = 'flex w-full resize-none rounded-xl border border-input bg-secondary-800/80 px-l py-s text-sm text-secondary-50 shadow-xs outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-ring/40 focus-visible:ring-[3px]'
-
-function formatHour(hour: number): string {
-  return formatTime(hourToTime(hour))
-}
 
 function formatShortDate(date: string): string {
   const [year, month, day] = date.split('-').map(Number)
@@ -61,7 +55,7 @@ export function RequestTimeFields({ form }: { form: RequestToBookForm }) {
                 onClick={() => form.applyHint(hint)}
                 className="rounded-full border border-secondary-50/15 px-m py-xxs text-xs text-secondary-50/80 transition-colors hover:border-primary-400/50 hover:text-secondary-50"
               >
-                {DAY_LABELS[hint.day_of_week]} {formatHour(toHour(hint.start_time))}–{formatHour(toHour(hint.end_time))}
+                {DAY_LABELS[hint.day_of_week]} {formatTime(hint.start_time)}–{formatTime(hint.end_time)}
               </button>
             ))}
           </div>
@@ -96,7 +90,7 @@ export function RequestTimeFields({ form }: { form: RequestToBookForm }) {
       {/* minmax(0,1fr): default 1fr uses minmax(auto,1fr) so WebKit select min-content widens the column */}
       <div data-testid="request-time-row" className="grid w-full min-w-0 max-w-full grid-cols-[repeat(2,minmax(0,1fr))] gap-m">
         <div className="min-w-0 space-y-xs">
-          <RequiredLabel htmlFor="request-start-time" missing={!form.startOptions.includes(toHour(form.startTime))}>
+          <RequiredLabel htmlFor="request-start-time" missing={!form.startOptions.includes(form.startTime)}>
             Start time
           </RequiredLabel>
           <div className={fieldWrapperClassName}>
@@ -107,16 +101,16 @@ export function RequestTimeFields({ form }: { form: RequestToBookForm }) {
               onChange={(event) => form.changeStartTime(event.target.value)}
               className={`${selectClassName} ${fieldClassName}`}
             >
-              {!form.startOptions.includes(toHour(form.startTime)) ? <option value={form.startTime}>Choose a time</option> : null}
-              {form.startOptions.map((hour) => (
-                <option key={hour} value={hourToTime(hour)}>{formatHour(hour)}</option>
+              {!form.startOptions.includes(form.startTime) ? <option value={form.startTime}>Choose a time</option> : null}
+              {form.startOptions.map((time) => (
+                <option key={time} value={time}>{formatTime(time)}</option>
               ))}
             </select>
           </div>
         </div>
 
         <div className="min-w-0 space-y-xs">
-          <RequiredLabel htmlFor="request-end-time" missing={!form.endOptions.includes(toHour(form.endTime))}>
+          <RequiredLabel htmlFor="request-end-time" missing={!form.endOptions.includes(form.endTime)}>
             End time
           </RequiredLabel>
           <div className={fieldWrapperClassName}>
@@ -127,9 +121,9 @@ export function RequestTimeFields({ form }: { form: RequestToBookForm }) {
               onChange={(event) => form.setEndTime(event.target.value)}
               className={`${selectClassName} ${fieldClassName}`}
             >
-              {!form.endOptions.includes(toHour(form.endTime)) ? <option value={form.endTime}>Choose a time</option> : null}
-              {form.endOptions.map((hour) => (
-                <option key={hour} value={hourToTime(hour)}>{formatHour(hour)}</option>
+              {!form.endOptions.includes(form.endTime) ? <option value={form.endTime}>Choose a time</option> : null}
+              {form.endOptions.map((time) => (
+                <option key={time} value={time}>{formatTime(time)}</option>
               ))}
             </select>
           </div>
@@ -138,15 +132,15 @@ export function RequestTimeFields({ form }: { form: RequestToBookForm }) {
 
       <div role="group" aria-label="Length" className="flex gap-xs">
         {[1, 2].map((durationHours) => {
-          const available = form.endOptions.includes(toHour(form.startTime) + durationHours)
-          const selected = available && form.hours === durationHours
+          const endTime = form.endOptions[durationHours - 1]
+          const selected = form.endTime === endTime
           return (
             <button
               key={durationHours}
               type="button"
               aria-pressed={selected}
-              disabled={!available}
-              onClick={() => form.setDuration(durationHours)}
+              disabled={!endTime}
+              onClick={() => form.setEndTime(endTime)}
               className={`min-h-11 rounded-full px-l text-sm font-medium transition-colors disabled:opacity-40 ${
                 selected ? 'bg-secondary-700 text-secondary-50' : 'text-secondary-50/70 hover:text-secondary-50'
               }`}
