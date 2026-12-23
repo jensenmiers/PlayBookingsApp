@@ -85,9 +85,12 @@ function getStarts({ open, close }: { open: number; close: number }): number[] {
 
 /** End times in whole hours from this start until closing. Empty when the venue is not open for it. */
 function getEndTimes(date: string, start: number, operatingHours: OperatingHourWindow[]): string[] {
-  const window = getOpenWindows(date, operatingHours).find(({ open, close }) => start >= open && start + 60 <= close)
-  if (!window) return []
-  return Array.from({ length: Math.floor((window.close - start) / 60) }, (_, index) =>
+  // A single window must cover the whole request, even when windows overlap.
+  let latestClose = start
+  for (const { open, close } of getOpenWindows(date, operatingHours)) {
+    if (open <= start && close > latestClose) latestClose = close
+  }
+  return Array.from({ length: Math.floor((latestClose - start) / 60) }, (_, index) =>
     pickerTime(start + (index + 1) * 60)
   )
 }
@@ -114,13 +117,18 @@ function getOfferedStarts(
   config: VenueAdminConfig
 ): { starts: number[]; dayProblem: StartProblem | null } {
   const submitBy = new Date(Date.now() + FORM_FILL_MARGIN_MS)
-  const allStarts = getOpenWindows(date, config.operating_hours).flatMap(getStarts)
-  const starts = allStarts.filter((start) => !getPolicyProblem(date, start, config, submitBy))
+  const windows = getOpenWindows(date, config.operating_hours)
+  const eligible = (start: number) => !getPolicyProblem(date, start, config, submitBy)
+  const starts = windows.flatMap(getStarts).filter(eligible)
   if (starts.length) return { starts, dayProblem: null }
-  // The latest start is the last to become too soon, so its problem is the whole day's problem.
+
+  // A later, off-hour start can still meet the notice cutoff before closing.
+  const lastStarts = windows.map(({ close }) => close - 60)
+  const fallback = lastStarts.filter(eligible)
+  if (fallback.length) return { starts: fallback, dayProblem: null }
   return {
-    starts,
-    dayProblem: allStarts.length ? getPolicyProblem(date, Math.max(...allStarts), config, submitBy) : 'closed',
+    starts: [],
+    dayProblem: lastStarts.length ? getPolicyProblem(date, Math.max(...lastStarts), config, submitBy) : 'closed',
   }
 }
 
@@ -172,10 +180,10 @@ export function useRequestToBookForm({
   initial?: Partial<RequestTimeValues>
   onResumed?: () => void
 }) {
-  const today = getDateStringInTimeZone(new Date(), PLATFORM_TIME_ZONE)
+  const now = new Date()
+  const today = getDateStringInTimeZone(now, PLATFORM_TIME_ZONE)
   const minimumRequestDate = getMinimumAdvanceDate(today, venueAdminConfig)
   const config = normalizeVenueAdminConfig(venue.id, venueAdminConfig)
-  const hintWindows = venueAdminConfig?.request_hint_windows ?? []
 
   const { user } = useCurrentUser()
   const posthog = usePostHog()
@@ -212,11 +220,9 @@ export function useRequestToBookForm({
   const startProblem = date ? getStartProblem(date, startMinutes, config) : 'closed'
   const endOptions = startProblem ? [] : getEndTimes(date, startMinutes, config.operating_hours)
   // Keep the usual on-the-hour choices and include the current start while the server would accept it.
-  const startOptions = starts.map(pickerTime)
-  if (!startProblem && !startOptions.includes(startTime)) {
-    startOptions.push(startTime)
-    startOptions.sort()
-  }
+  const options = new Set(starts.map(pickerTime))
+  if (!startProblem) options.add(startTime)
+  const startOptions = Array.from(options).sort()
   const unavailableDay = startOptions.length ? null : dayProblem
   const nextOpening = unavailableDay ? getNextOpening(minimumRequestDate, config) : null
 
@@ -276,16 +282,23 @@ export function useRequestToBookForm({
     if (nextOpening) moveTo(nextOpening.date, nextOpening.startTime)
   }
 
-  const applyHint = (hint: OperatingHourWindow) => {
+  const getHintDate = (hint: OperatingHourWindow, at: Date) => {
     // Start from tomorrow at the earliest, so a hint never lands on a time that has already passed today.
     const tomorrow = addDaysToDateString(today, 1)
     const searchFrom = minimumRequestDate > tomorrow ? minimumRequestDate : tomorrow
     const firstDate = nextDateForWeekday(searchFrom, hint.day_of_week)
     const hintStart = timeToMinutes(hint.start_time)
-    const submitBy = new Date(Date.now() + FORM_FILL_MARGIN_MS)
-    const acceptedDate = Array.from({ length: HINT_SEARCH_WEEKS }, (_, week) => addDaysToDateString(firstDate, week * 7))
+    const submitBy = new Date(at.getTime() + FORM_FILL_MARGIN_MS)
+    return Array.from({ length: HINT_SEARCH_WEEKS }, (_, week) => addDaysToDateString(firstDate, week * 7))
       .find((hintDate) => !getPolicyProblem(hintDate, hintStart, config, submitBy))
-    setDate(acceptedDate ?? firstDate)
+  }
+
+  const hintWindows = (venueAdminConfig?.request_hint_windows ?? []).filter((hint) => getHintDate(hint, now))
+
+  const applyHint = (hint: OperatingHourWindow) => {
+    const acceptedDate = getHintDate(hint, new Date())
+    if (!acceptedDate) return
+    setDate(acceptedDate)
     setStartTime(hint.start_time.slice(0, 5))
     setEndTime(hint.end_time.slice(0, 5))
     setError(null)

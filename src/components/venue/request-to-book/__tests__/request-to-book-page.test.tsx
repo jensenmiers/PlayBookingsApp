@@ -127,6 +127,16 @@ describe('RequestToBookPage (desktop)', () => {
       expectRequest('2026-11-23', '19:00', '20:00')
     })
 
+    it('keeps tomorrow when only the final half-hour start leaves enough notice', () => {
+      jest.setSystemTime(new Date('2026-11-23T01:55:00.000Z')) // Sunday 5:55 PM in Los Angeles
+      renderPage({
+        min_advance_booking_days: 1,
+        operating_hours: [{ day_of_week: 1, start_time: '18:00:00', end_time: '19:30:00' }],
+      })
+
+      expectRequest('2026-11-23', '18:30', '19:30')
+    })
+
     it('moves to the following day when no hour tomorrow leaves enough notice', () => {
       jest.setSystemTime(new Date('2026-11-23T05:30:00.000Z')) // Sunday 9:30 PM in Los Angeles
       renderPage({ min_advance_booking_days: 1, operating_hours: everyDay })
@@ -200,6 +210,19 @@ describe('RequestToBookPage (desktop)', () => {
       fireEvent.change(screen.getByLabelText('What are you planning?'), { target: { value: 'Pickup run' } })
       fireEvent.click(screen.getByRole('button', { name: 'Send request' }))
     }
+
+    it('offers the last half-hour start when changing to a date with no eligible hourly starts', () => {
+      jest.setSystemTime(new Date('2026-11-23T01:45:00.000Z')) // Sunday 5:45 PM in Los Angeles
+      renderPage({
+        min_advance_booking_days: 1,
+        operating_hours: [{ day_of_week: 1, start_time: '17:00:00', end_time: '19:30:00' }],
+      }, { date: '2026-11-30', startTime: '17:00' })
+
+      pickDate('2026-11-23')
+      expect(offeredStarts()).toEqual(['18:30'])
+      fireEvent.change(screen.getByLabelText('Start time'), { target: { value: '18:30' } })
+      expectRequest('2026-11-23', '18:30', '19:30')
+    })
 
     it('leaves out hours inside the notice period', () => {
       jest.setSystemTime(SUNDAY_8_PM)
@@ -344,6 +367,19 @@ describe('RequestToBookPage (desktop)', () => {
       expect(screen.getByLabelText('Message to host (optional)')).toHaveValue('Ten players')
     })
 
+    it('hides a shortcut when all eight upcoming Saturdays are blocked', () => {
+      renderPage({
+        request_hint_windows: saturdayMorning,
+        blackout_dates: [
+          '2026-11-28', '2026-12-05', '2026-12-12', '2026-12-19',
+          '2026-12-26', '2027-01-02', '2027-01-09', '2027-01-16',
+        ],
+      }, { date: '2026-11-25' })
+
+      expect(screen.queryByRole('button', { name: /^Sat / })).not.toBeInTheDocument()
+      expectRequest('2026-11-25', '18:00', '19:00')
+    })
+
     it('moves a usually-open hint past weeks the server would turn down', () => {
       jest.setSystemTime(new Date('2026-11-27T20:00:00.000Z')) // Friday noon in Los Angeles
       renderPage({
@@ -399,6 +435,34 @@ describe('RequestToBookPage (desktop)', () => {
     fireEvent.change(screen.getByLabelText('Start time'), { target: { value: '09:00' } })
 
     expect(screen.getByLabelText('End time')).toHaveValue('11:00')
+  })
+
+  it('keeps two hours when a later overlapping window covers the full request', () => {
+    render(
+      <RequestToBookPage
+        venue={venue}
+        venueSlug="church"
+        venueAdminConfig={{
+          operating_hours: [
+            { day_of_week: 6, start_time: '08:00:00', end_time: '12:00:00' },
+            { day_of_week: 6, start_time: '11:00:00', end_time: '15:00:00' },
+          ],
+        }}
+        initial={{ date: '2026-11-28', startTime: '12:00', endTime: '14:00' }}
+      />
+    )
+
+    const start = screen.getByLabelText('Start time')
+    fireEvent.change(start, { target: { value: '11:00' } })
+
+    expect(screen.getByLabelText('End time')).toHaveValue('13:00')
+    expect(screen.getByRole('button', { name: '2 hours' })).toBeEnabled()
+    expect(screen.getByText('$200.00')).toBeInTheDocument()
+    expect(start.querySelectorAll('option[value="11:00"]')).toHaveLength(1)
+
+    // A request starting before the overlap must still fit in the first window.
+    fireEvent.change(start, { target: { value: '10:00' } })
+    expect(screen.getByLabelText('End time').querySelector('option[value="13:00"]')).toBeNull()
   })
 
   it('ends at closing time when the chosen length runs past it', () => {
