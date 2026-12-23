@@ -87,16 +87,20 @@ function getDefaultStart(date: string, policy: RequestToBookPolicy | null): stri
   const config = normalizeVenueAdminConfig('', policy)
   const preferred = timeToMinutes(DEFAULT_START_TIME)
   const submitBy = new Date(Date.now() + FORM_FILL_MARGIN_MS)
-  const [closest] = getOpenWindows(date, config.operating_hours)
-    .flatMap((window) => {
-      const starts = getHourlyStarts(window)
-      return starts.length ? starts : [window.open]
-    })
+  const windows = getOpenWindows(date, config.operating_hours)
+  const closestValidStart = (starts: number[]) => starts
     .filter((start) => {
       const slot = { date, start_time: minutesToTime(start), end_time: minutesToTime(start + 60) }
       return !isPastBookingStart(date, slot.start_time, submitBy) && !getBookingPolicyViolation(slot, config, submitBy)
     })
-    .sort((a, b) => Math.abs(a - preferred) - Math.abs(b - preferred))
+    .sort((a, b) => Math.abs(a - preferred) - Math.abs(b - preferred))[0]
+
+  const preferredStarts = windows.flatMap((window) => {
+    const starts = getHourlyStarts(window)
+    return starts.length ? starts : [window.open]
+  })
+  // A later, off-hour start can still meet the notice cutoff before closing.
+  const closest = closestValidStart(preferredStarts) ?? closestValidStart(windows.map(({ close }) => close - 60))
   return closest === undefined ? null : pickerTime(closest)
 }
 

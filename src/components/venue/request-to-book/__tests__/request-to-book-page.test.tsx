@@ -130,6 +130,16 @@ describe('RequestToBookPage (desktop)', () => {
       expectRequest('2026-11-23', '19:00', '20:00')
     })
 
+    it('keeps tomorrow when only the final half-hour start leaves enough notice', () => {
+      jest.setSystemTime(new Date('2026-11-23T01:55:00.000Z')) // Sunday 5:55 PM in Los Angeles
+      renderPage({
+        min_advance_booking_days: 1,
+        operating_hours: [{ day_of_week: 1, start_time: '18:00:00', end_time: '19:30:00' }],
+      })
+
+      expectRequest('2026-11-23', '18:30', '19:30')
+    })
+
     it('moves to the following day when no hour tomorrow leaves enough notice', () => {
       jest.setSystemTime(new Date('2026-11-23T05:30:00.000Z')) // Sunday 9:30 PM in Los Angeles
       renderPage({ min_advance_booking_days: 1, operating_hours: everyDay })
