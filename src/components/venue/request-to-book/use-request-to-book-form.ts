@@ -188,19 +188,20 @@ export function useRequestToBookForm({
 
   const openWindows = getOpenWindows(date, operatingHours)
   const endTimesFor = (start: number) => {
-    const window = openWindows.find(({ open, close }) => start >= open && start + 60 <= close)
-    if (!window) return []
-    return Array.from({ length: Math.floor((window.close - start) / 60) }, (_, index) =>
+    // A single window must cover the whole request, even when windows overlap.
+    let latestClose = start
+    for (const { open, close } of openWindows) {
+      if (open <= start && close > latestClose) latestClose = close
+    }
+    return Array.from({ length: Math.floor((latestClose - start) / 60) }, (_, index) =>
       pickerTime(start + (index + 1) * 60)
     )
   }
   const endOptions = endTimesFor(startMinutes)
   // Keep the usual on-the-hour choices and include the current hint or resumed start.
-  const startOptions = openWindows.flatMap((window) => getHourlyStarts(window).map(pickerTime))
-  if (endOptions.length && !startOptions.includes(startTime)) {
-    startOptions.push(startTime)
-    startOptions.sort()
-  }
+  const starts = new Set(openWindows.flatMap((window) => getHourlyStarts(window).map(pickerTime)))
+  if (endOptions.length) starts.add(startTime)
+  const startOptions = Array.from(starts).sort()
 
   const resumeState = (): RequestToBookResumeState => ({
     type: 'request-to-book',
