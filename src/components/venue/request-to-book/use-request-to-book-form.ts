@@ -7,14 +7,26 @@ import { useCreateBooking } from '@/hooks/useBookings'
 import { useCurrentUser } from '@/hooks/useCurrentUser'
 import { useRequestToBookAuthResume } from '@/lib/auth/useAuthResume'
 import type { RequestToBookResumeState } from '@/lib/auth/authResume'
+import { getBookingPolicyViolation, normalizeVenueAdminConfig } from '@/lib/venueAdminConfig'
 import { getMinimumAdvanceDate } from '@/lib/venuePlanning'
-import { addDaysToDateString, formatTime, getDateStringInTimeZone, PLATFORM_TIME_ZONE } from '@/utils/dateHelpers'
+import {
+  addDaysToDateString,
+  formatTime,
+  getDateStringInTimeZone,
+  isPastBookingStart,
+  PLATFORM_TIME_ZONE,
+} from '@/utils/dateHelpers'
 import { minutesToTime, timeToMinutes } from '@/utils/slotSplitting'
 import type { OperatingHourWindow, Venue, VenueAdminConfig } from '@/types'
 
 export type RequestToBookPolicy = Partial<Pick<
   VenueAdminConfig,
-  'min_advance_booking_days' | 'min_advance_lead_time_hours' | 'operating_hours' | 'request_hint_windows'
+  | 'min_advance_booking_days'
+  | 'min_advance_lead_time_hours'
+  | 'operating_hours'
+  | 'request_hint_windows'
+  | 'blackout_dates'
+  | 'holiday_dates'
 >>
 
 export interface RequestTimeValues {
@@ -27,7 +39,9 @@ export const REQUEST_ACTIVITY_OPTIONS = ['Pickup run', 'Team practice', 'Private
 export const OTHER_ACTIVITY = 'Other'
 
 const DEFAULT_START_TIME = '18:00'
-const DEFAULT_END_TIME = '19:00'
+const DEFAULT_DATE_SEARCH_DAYS = 14
+// Keeps the default time valid while the renter fills in the form and signs in.
+const FORM_FILL_MARGIN_MS = 30 * 60 * 1000
 // Used only when the venue has no operating hours configured at all.
 const DEFAULT_OPEN_WINDOW = { open: 6 * 60, close: 23 * 60 }
 
@@ -57,6 +71,55 @@ function getOpenWindows(date: string, operatingHours: OperatingHourWindow[]): Ar
       close: timeToMinutes(window.end_time),
     }))
     .filter((window) => window.close - window.open >= 60)
+}
+
+/** On-the-hour starts that leave at least an hour before closing. */
+function getHourlyStarts({ open, close }: { open: number; close: number }): number[] {
+  const starts: number[] = []
+  for (let start = Math.ceil(open / 60) * 60; start + 60 <= close; start += 60) {
+    starts.push(start)
+  }
+  return starts
+}
+
+/** The 1 hour start closest to 6 PM that the venue would accept on this date, or null when there is none. */
+function getDefaultStart(date: string, policy: RequestToBookPolicy | null): string | null {
+  const config = normalizeVenueAdminConfig('', policy)
+  const preferred = timeToMinutes(DEFAULT_START_TIME)
+  const submitBy = new Date(Date.now() + FORM_FILL_MARGIN_MS)
+  const windows = getOpenWindows(date, config.operating_hours)
+  const closestValidStart = (starts: number[]) => starts
+    .filter((start) => {
+      const slot = { date, start_time: minutesToTime(start), end_time: minutesToTime(start + 60) }
+      return !isPastBookingStart(date, slot.start_time, submitBy) && !getBookingPolicyViolation(slot, config, submitBy)
+    })
+    .sort((a, b) => Math.abs(a - preferred) - Math.abs(b - preferred))[0]
+
+  const preferredStarts = windows.flatMap((window) => {
+    const starts = getHourlyStarts(window)
+    return starts.length ? starts : [window.open]
+  })
+  // A later, off-hour start can still meet the notice cutoff before closing.
+  const closest = closestValidStart(preferredStarts) ?? closestValidStart(windows.map(({ close }) => close - 60))
+  return closest === undefined ? null : pickerTime(closest)
+}
+
+/** A valid shared date wins; otherwise the first date with a time the venue would accept. */
+function getDefaultDateAndStart(
+  sharedDate: string | null,
+  minimumRequestDate: string,
+  policy: RequestToBookPolicy | null
+): { date: string; startTime: string } {
+  if (policy?.operating_hours?.length) {
+    const dates = sharedDate
+      ? [sharedDate]
+      : Array.from({ length: DEFAULT_DATE_SEARCH_DAYS }, (_, offset) => addDaysToDateString(minimumRequestDate, offset))
+    for (const date of dates) {
+      const startTime = getDefaultStart(date, policy)
+      if (startTime) return { date, startTime }
+    }
+  }
+  return { date: sharedDate ?? minimumRequestDate, startTime: DEFAULT_START_TIME }
 }
 
 function nextDateForWeekday(fromDate: string, weekday: number): string {
@@ -100,11 +163,16 @@ export function useRequestToBookForm({
   const { openAuthModal } = useAuthModal()
 
   const [submitted, setSubmitted] = useState(false)
-  const [date, setDate] = useState(
-    isDate(initial?.date) && initial.date >= minimumRequestDate ? initial.date : minimumRequestDate
+  const [defaults] = useState(() => {
+    const sharedDate = isDate(initial?.date) && initial.date >= minimumRequestDate ? initial.date : null
+    const { date, startTime } = getDefaultDateAndStart(sharedDate, minimumRequestDate, venueAdminConfig)
+    return { date, startTime: isTime(initial?.startTime) ? initial.startTime : startTime }
+  })
+  const [date, setDate] = useState(defaults.date)
+  const [startTime, setStartTime] = useState(defaults.startTime)
+  const [endTime, setEndTime] = useState(
+    isTime(initial?.endTime) ? initial.endTime : pickerTime(timeToMinutes(defaults.startTime) + 60)
   )
-  const [startTime, setStartTime] = useState(isTime(initial?.startTime) ? initial.startTime : DEFAULT_START_TIME)
-  const [endTime, setEndTime] = useState(isTime(initial?.endTime) ? initial.endTime : DEFAULT_END_TIME)
   const [activityChoice, setActivityChoice] = useState('')
   const [activityOther, setActivityOther] = useState('')
   const [notes, setNotes] = useState('')
@@ -131,12 +199,7 @@ export function useRequestToBookForm({
   }
   const endOptions = endTimesFor(startMinutes)
   // Keep the usual on-the-hour choices and include the current hint or resumed start.
-  const starts = new Set<string>()
-  for (const { open, close } of openWindows) {
-    for (let start = Math.ceil(open / 60) * 60; start + 60 <= close; start += 60) {
-      starts.add(pickerTime(start))
-    }
-  }
+  const starts = new Set(openWindows.flatMap((window) => getHourlyStarts(window).map(pickerTime)))
   if (endOptions.length) starts.add(startTime)
   const startOptions = Array.from(starts).sort()
 
