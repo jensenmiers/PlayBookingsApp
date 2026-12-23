@@ -11,6 +11,7 @@ type RouteContext = { params: Promise<{ id: string; bookingId: string }> }
 const declineSchema = z.object({
   cancelConfirmed: z.boolean().optional(),
   reason: z.string().trim().max(500).optional(),
+  category: z.enum(['time_unavailable', 'other']).optional(),
 })
 
 export async function POST(request: Request, context: RouteContext): Promise<Response> {
@@ -33,7 +34,14 @@ export async function POST(request: Request, context: RouteContext): Promise<Res
       if (parsed.error.issues.some(issue => issue.path[0] === 'cancelConfirmed')) {
         throw badRequest('cancelConfirmed must be a boolean')
       }
+      if (parsed.error.issues.some(issue => issue.path[0] === 'category')) {
+        throw badRequest('Unknown decline category')
+      }
       throw badRequest('Reason must be 500 characters or fewer')
+    }
+
+    if (!parsed.data.cancelConfirmed && !parsed.data.category) {
+      throw badRequest('Decline category is required')
     }
 
     const result = await new BookingRequestService().decline({
@@ -41,13 +49,20 @@ export async function POST(request: Request, context: RouteContext): Promise<Res
       bookingId,
       adminUserId: auth.userId,
       reason: parsed.data.reason,
+      category: parsed.data.category,
       cancelConfirmed: parsed.data.cancelConfirmed,
     })
 
     captureAfterResponse({
       distinctId: auth.userId,
       event: 'booking_request_declined',
-      properties: { venue_id: venueId, booking_id: bookingId, was_confirmed: result.previousStatus === 'confirmed' },
+      properties: {
+        venue_id: venueId,
+        booking_id: bookingId,
+        was_confirmed: result.previousStatus === 'confirmed',
+        answer_minutes: result.answerMinutes,
+        decline_category: result.previousStatus === 'confirmed' ? undefined : parsed.data.category,
+      },
     })
 
     const done = result.previousStatus === 'confirmed' ? 'Booking cancelled' : 'Request declined'

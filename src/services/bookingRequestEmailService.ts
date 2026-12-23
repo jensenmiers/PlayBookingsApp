@@ -28,6 +28,7 @@ export interface BookingRequestEmailRecord {
   bookingId: string
   renterEmail: string
   renterName: string | null
+  renterFirstName: string | null
   renterPhone: string | null
   venueName: string
   date: string
@@ -36,6 +37,7 @@ export interface BookingRequestEmailRecord {
   totalAmount: number
   activity: string | null
   notes: string | null
+  insuranceRequired: boolean
 }
 
 export interface BookingRequestEmailStore {
@@ -72,7 +74,7 @@ export class SupabaseBookingRequestEmailStore implements BookingRequestEmailStor
         .maybeSingle(),
       supabase
         .from('venues')
-        .select('name')
+        .select('name, insurance_required')
         .eq('id', booking.venue_id)
         .maybeSingle(),
     ])
@@ -95,6 +97,7 @@ export class SupabaseBookingRequestEmailStore implements BookingRequestEmailStor
       bookingId: booking.id,
       renterEmail: renterResult.data.email,
       renterName: renterName || null,
+      renterFirstName: renterResult.data.first_name || null,
       renterPhone: renterResult.data.phone ?? null,
       venueName: venueResult.data.name,
       date: booking.date,
@@ -103,6 +106,7 @@ export class SupabaseBookingRequestEmailStore implements BookingRequestEmailStor
       totalAmount: Number(booking.total_amount),
       activity: booking.activity ?? null,
       notes: booking.notes ?? null,
+      insuranceRequired: venueResult.data.insurance_required === true,
     }
   }
 }
@@ -126,6 +130,27 @@ function summaryLines(record: BookingRequestEmailRecord, wasConfirmed = false): 
     `Time: ${formatBookingTimeRange(record.startTime, record.endTime)}`,
     `Planning: ${record.activity || 'Not given'}`,
     `Estimated total: ${formatCurrency(record.totalAmount)}${wasConfirmed ? '' : ' (no payment taken)'}`,
+  ]
+}
+
+/**
+ * The block an admin copies to the church contact, unchanged. It carries the renter's
+ * first name and no other contact details. The format is documented in
+ * docs/operations/request-forward-template.md; keep the two in step.
+ */
+function forwardBlockLines(record: BookingRequestEmailRecord): string[] {
+  return [
+    '--- FORWARD TO THE CHURCH ---',
+    `Name:       ${record.renterFirstName || 'Not given'}`,
+    `Date:       ${formatBookingDate(record.date)}`,
+    `Time:       ${formatBookingTimeRange(record.startTime, record.endTime)}`,
+    `Hours:      ${calculateDuration(record.startTime, record.endTime)}`,
+    `Activity:   ${record.activity || 'Not given'}`,
+    `Message:    ${record.notes || 'None'}`,
+    ...(record.insuranceRequired
+      ? [`Insurance:  ${record.venueName} must be listed as an additional insured on the renter's policy.`]
+      : []),
+    '--- END ---',
   ]
 }
 
@@ -157,12 +182,9 @@ export class BookingRequestEmailService {
         `${who} wants to book ${record.venueName}.`,
         "They are not booked yet. They've been told they'll hear back within 24 hours.",
         '',
-        "WHAT THEY'RE ASKING FOR",
-        `Date:      ${date}`,
-        `Time:      ${time} (${hours} ${hours === 1 ? 'hour' : 'hours'})`,
-        `Planning:  ${record.activity || 'Not given'}`,
-        `Message:   ${record.notes || 'None'}`,
-        `Estimate:  ${formatCurrency(record.totalAmount)} at ${formatCurrency(hourlyRate)}/hr. No payment taken.`,
+        ...forwardBlockLines(record),
+        '',
+        `Estimate: ${formatCurrency(record.totalAmount)} at ${formatCurrency(hourlyRate)}/hr. No payment taken.`,
         '',
         "WHO'S ASKING",
         `Name:   ${record.renterName || 'Not given'}`,
@@ -171,6 +193,7 @@ export class BookingRequestEmailService {
         '',
         'WHAT TO DO NEXT',
         `1. Check this time with ${record.venueName}.`,
+        '   Copy only the block above. Check the Message line for contact details first.',
         '2. Confirm or decline it in Super Admin, on the venue\'s Bookings tab:',
         `   ${this.config.appUrl}/super-admin`,
         '   The renter is emailed either way, and you get a copy.',

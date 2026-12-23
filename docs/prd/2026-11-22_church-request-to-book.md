@@ -1,5 +1,7 @@
 # PRD: Request a time at First Presbyterian Church of Hollywood
 
+> Partly superseded by [docs/specs/fpch-demo.md](../specs/fpch-demo.md): synced availability replaces the "usually open" hints.
+
 - **Date:** 2026-11-22
 - **Status:** Draft for review
 - **Owner:** Jensen Miers

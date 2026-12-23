@@ -24,6 +24,7 @@ import type {
   AdminVenueAvailabilityPreviewResponse,
   AdminVenueBookingFeedItem,
   AdminVenueBookingRenterSummary,
+  DeclineCategory,
 } from '@/types/api'
 import { formatTime, normalizeTime, PLATFORM_TIME_ZONE, timeStringToDate } from '@/utils/dateHelpers'
 import { cn } from '@/lib/utils'
@@ -1185,7 +1186,12 @@ export function SuperAdminVenueConfigPage() {
   const [requestActionBookingId, setRequestActionBookingId] = useState<string | null>(null)
   const [requestActionError, setRequestActionError] = useState<string | null>(null)
   const [requestActionMessage, setRequestActionMessage] = useState<string | null>(null)
-  const [declineDraft, setDeclineDraft] = useState<{ bookingId: string; decision: 'decline' | 'cancel'; reason: string } | null>(null)
+  const [declineDraft, setDeclineDraft] = useState<{
+    bookingId: string
+    decision: 'decline' | 'cancel'
+    reason: string
+    category: DeclineCategory | ''
+  } | null>(null)
   const [insuranceActionError, setInsuranceActionError] = useState<string | null>(null)
   const [insuranceActionMessage, setInsuranceActionMessage] = useState<string | null>(null)
   const [calendarStatusLoading, setCalendarStatusLoading] = useState(false)
@@ -1529,13 +1535,18 @@ export function SuperAdminVenueConfigPage() {
     }
   }
 
-  const handleRequestDecision = async (bookingId: string, decision: 'confirm' | 'decline' | 'cancel', reason?: string) => {
+  const handleRequestDecision = async (
+    bookingId: string,
+    decision: 'confirm' | 'decline' | 'cancel',
+    reason?: string,
+    category?: DeclineCategory
+  ) => {
     setRequestActionBookingId(bookingId)
     setRequestActionError(null)
     setRequestActionMessage(null)
 
     try {
-      const result = await decideRequest(bookingId, decision, reason)
+      const result = await decideRequest(bookingId, decision, reason, category)
       if (!result.success) {
         setRequestActionError(result.error || `Failed to ${decision} request`)
         return
@@ -2341,6 +2352,26 @@ export function SuperAdminVenueConfigPage() {
                                 {isPendingRequest || isConfirmedRequest ? (
                                   isDeclining ? (
                                     <div className="space-y-xs pt-xs">
+                                      {isPendingRequest ? (
+                                        <>
+                                          <label htmlFor={`decline-category-${booking.id}`} className="text-xs text-secondary-50/70">
+                                            Why are you declining? (not sent to the renter)
+                                          </label>
+                                          <select
+                                            id={`decline-category-${booking.id}`}
+                                            className="h-11 w-full rounded-md border border-secondary-50/15 bg-secondary-800 px-m py-s text-sm text-secondary-50"
+                                            value={declineDraft.category}
+                                            onChange={(event) => setDeclineDraft({
+                                              ...declineDraft,
+                                              category: event.target.value as DeclineCategory,
+                                            })}
+                                          >
+                                            <option value="" disabled>Choose one</option>
+                                            <option value="time_unavailable">The church can&apos;t do this time</option>
+                                            <option value="other">Something else</option>
+                                          </select>
+                                        </>
+                                      ) : null}
                                       <label htmlFor={`decline-reason-${booking.id}`} className="text-xs text-secondary-50/70">
                                         Reason for the renter (optional)
                                       </label>
@@ -2364,9 +2395,14 @@ export function SuperAdminVenueConfigPage() {
                                         <Button
                                           type="button"
                                           size="sm"
-                                          disabled={isDeciding}
+                                          disabled={isDeciding || (isPendingRequest && !declineDraft.category)}
                                           onClick={() => {
-                                            void handleRequestDecision(booking.id, declineDraft.decision, declineDraft.reason)
+                                            void handleRequestDecision(
+                                              booking.id,
+                                              declineDraft.decision,
+                                              declineDraft.reason,
+                                              declineDraft.category || undefined
+                                            )
                                           }}
                                         >
                                           {isConfirmedRequest
@@ -2394,7 +2430,7 @@ export function SuperAdminVenueConfigPage() {
                                         variant="outline"
                                         size="sm"
                                         disabled={isDeciding}
-                                        onClick={() => setDeclineDraft({ bookingId: booking.id, decision, reason: '' })}
+                                        onClick={() => setDeclineDraft({ bookingId: booking.id, decision, reason: '', category: '' })}
                                       >
                                         {isPendingRequest ? 'Decline' : 'Cancel booking'}
                                       </Button>

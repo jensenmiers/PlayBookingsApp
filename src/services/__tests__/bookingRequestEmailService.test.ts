@@ -8,6 +8,7 @@ const record: BookingRequestEmailRecord = {
   bookingId: 'booking-1',
   renterEmail: 'renter@example.com',
   renterName: 'Sam Rivera',
+  renterFirstName: 'Sam',
   renterPhone: '323-555-0100',
   venueName: 'First Presbyterian Church of Hollywood',
   date: '2026-11-28',
@@ -16,6 +17,7 @@ const record: BookingRequestEmailRecord = {
   totalAmount: 120,
   activity: 'Pickup run',
   notes: 'Ten of us, half court is fine.',
+  insuranceRequired: true,
 }
 
 const baseConfig: BookingEmailConfig = {
@@ -27,11 +29,15 @@ const baseConfig: BookingEmailConfig = {
   appUrl: 'https://www.playbookings.com',
 }
 
-function setup(config: Partial<BookingEmailConfig> = {}, sendImpl?: jest.Mock) {
+function setup(
+  config: Partial<BookingEmailConfig> = {},
+  sendImpl?: jest.Mock,
+  overrides: Partial<BookingRequestEmailRecord> = {}
+) {
   const send = sendImpl || jest.fn().mockResolvedValue({ data: { id: 'email-1' }, error: null })
   const resend = { emails: { send } } as unknown as ResendEmailClient
   const service = new BookingRequestEmailService({
-    store: { getByBookingId: jest.fn().mockResolvedValue(record) },
+    store: { getByBookingId: jest.fn().mockResolvedValue({ ...record, ...overrides }) },
     resend,
     config: { ...baseConfig, ...config },
   })
@@ -52,16 +58,55 @@ describe('BookingRequestEmailService', () => {
     )
     expect(adminPayload.text).toContain('NEW COURT REQUEST: ACTION NEEDED')
     expect(adminPayload.text).toContain('Sam Rivera wants to book First Presbyterian Church of Hollywood.')
-    expect(adminPayload.text).toContain('Date:      Saturday, November 28, 2026')
-    expect(adminPayload.text).toContain('Time:      8:00 AM–10:00 AM PT (2 hours)')
-    expect(adminPayload.text).toContain('Planning:  Pickup run')
-    expect(adminPayload.text).toContain('Message:   Ten of us, half court is fine.')
-    expect(adminPayload.text).toContain('Estimate:  $120.00 at $60.00/hr. No payment taken.')
+    expect(adminPayload.text).toContain('Estimate: $120.00 at $60.00/hr. No payment taken.')
     expect(adminPayload.text).toContain('Email:  renter@example.com')
     expect(adminPayload.text).toContain('Phone:  323-555-0100')
     expect(adminPayload.text).toContain('1. Check this time with First Presbyterian Church of Hollywood.')
     expect(adminPayload.text).toContain('https://www.playbookings.com/super-admin')
     expect(adminOptions).toEqual({ idempotencyKey: 'booking-request-admin/booking-1' })
+  })
+
+  describe('block to forward to the church', () => {
+    const forwardBlock = (text: string) =>
+      text.split('--- FORWARD TO THE CHURCH ---\n')[1]?.split('\n--- END ---')[0]
+
+    it('has a fixed format with only the renter first name as contact', async () => {
+      const { service, send } = setup()
+
+      await service.sendRequestReceived('booking-1')
+
+      const block = forwardBlock(send.mock.calls[0][0].text)
+      expect(block).toBe([
+        'Name:       Sam',
+        'Date:       Saturday, November 28, 2026',
+        'Time:       8:00 AM–10:00 AM PT',
+        'Hours:      2',
+        'Activity:   Pickup run',
+        'Message:    Ten of us, half court is fine.',
+        "Insurance:  First Presbyterian Church of Hollywood must be listed as an additional insured on the renter's policy.",
+      ].join('\n'))
+    })
+
+    it('keeps every line when the renter left details blank', async () => {
+      const { service, send } = setup({}, undefined, { renterFirstName: null, activity: null, notes: null })
+
+      await service.sendRequestReceived('booking-1')
+
+      const block = forwardBlock(send.mock.calls[0][0].text)
+      expect(block).toContain('Name:       Not given')
+      expect(block).toContain('Activity:   Not given')
+      expect(block).toContain('Message:    None')
+      expect(block).not.toContain('renter@example.com')
+      expect(send.mock.calls[0][0].text).toContain('Check the Message line for contact details first.')
+    })
+
+    it('leaves out the insurance line when the venue does not require insurance', async () => {
+      const { service, send } = setup({}, undefined, { insuranceRequired: false })
+
+      await service.sendRequestReceived('booking-1')
+
+      expect(forwardBlock(send.mock.calls[0][0].text)).not.toContain('Insurance')
+    })
   })
 
   it('names the renter by email in the subject when they have no name on file', async () => {
