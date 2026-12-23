@@ -71,7 +71,7 @@ export function roundDownToGranularity(minutes: number): number {
  * @param bookings - Array of booked time ranges (must be sorted by start time)
  * @returns Array of remaining available time ranges
  */
-function subtractBookingsFromRange(
+export function subtractBookingsFromRange(
   availability: TimeRange,
   bookings: TimeRange[]
 ): TimeRange[] {

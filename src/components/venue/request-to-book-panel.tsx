@@ -5,17 +5,20 @@ import { usePathname, useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { formatTime } from '@/utils/dateHelpers'
+import type { RequestSchedule } from '@/services/requestWindowService'
 import type { Venue } from '@/types'
 import {
   useRequestToBookForm,
   type RequestToBookPolicy,
 } from './request-to-book/use-request-to-book-form'
 import {
+  CopyRequestLink,
   RequestDetailsFields,
   RequestFormError,
   RequestPriceSummary,
   RequestSuccess,
   RequestTimeFields,
+  buildRequestPath,
   formatRequestDate,
 } from './request-to-book/request-form-parts'
 
@@ -37,9 +40,11 @@ function isDesktopViewport(): boolean {
 export function RequestToBookPanel({
   venue,
   venueAdminConfig = null,
+  schedule = null,
 }: {
   venue: Venue
   venueAdminConfig?: RequestToBookPolicy | null
+  schedule?: RequestSchedule | null
 }) {
   const router = useRouter()
   const pathname = usePathname()
@@ -50,14 +55,13 @@ export function RequestToBookPanel({
     if (!isDesktopViewport()) setSheetOpen(true)
   }, [setSheetOpen])
 
-  const form = useRequestToBookForm({ venue, venueAdminConfig, onResumed: reopenSheetOnPhone })
+  const form = useRequestToBookForm({ venue, venueAdminConfig, schedule, onResumed: reopenSheetOnPhone })
 
   const handleRequestTime = () => {
     if (!form.checkTime()) return
 
     if (isDesktopViewport()) {
-      const params = new URLSearchParams({ date: form.date, start: form.startTime, end: form.endTime })
-      router.push(`${pathname}/request?${params.toString()}`)
+      router.push(buildRequestPath(pathname, form))
       return
     }
     setSheetOpen(true)
@@ -88,6 +92,7 @@ export function RequestToBookPanel({
         <Button type="button" className="w-full" onClick={handleRequestTime}>
           Request a time
         </Button>
+        <CopyRequestLink form={form} venuePath={pathname} />
       </div>
 
       <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>

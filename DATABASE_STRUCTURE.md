@@ -13,6 +13,12 @@ It is intentionally not a column-by-column reference.
 - Gap: column-level, trigger, and function introspection is limited because helper RPCs (`get_table_structure`, `get_all_triggers`, `get_all_functions`) are not installed in the current Supabase project.
 - Migration history: every repo migration is recorded in production's `supabase_migrations.schema_migrations`. Versions of migrations applied through the Supabase MCP/dashboard are apply-time timestamps, so they don't always match repo filenames. Version `20260721000100` (repo file `include_open_gym_in_next_available`) is recorded under the name `add_venue_access_capability_flags`.
 - Gap: this document describes architecture and ownership boundaries, not every constraint/index/default.
+- Gap (accepted 2026-12-23): request-to-book venues do not treat `external_availability_blocks` or `recurring_bookings` as busy time.
+  - The venue and request pages (`src/services/requestWindowService.ts`) subtract only confirmed `bookings` from the synced windows, so a time blocked by a connected calendar or a recurring booking still shows as open.
+  - Nothing later catches it. Request creation skips conflict checks for these venues, and confirming a request (`src/services/bookingRequestService.ts`) checks only for overlapping confirmed `bookings`.
+  - `get_regular_available_slot_instances` (search) still applies both today. The owner decided search should ignore them too for request-to-book venues, so it matches the page. That change is planned, not made.
+  - Why it is fine for now: First Presbyterian Church of Hollywood is the only active request-to-book venue. It has no rows in either table, and its admins do not manage their own hours in the app.
+  - Revisit before a request-to-book venue connects a calendar, gets recurring bookings, or lets its admins set their own hours. Then change the pages, search and the confirm check together.
 
 ## Automated Snapshot (Generated)
 

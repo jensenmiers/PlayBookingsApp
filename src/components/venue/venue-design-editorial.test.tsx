@@ -473,7 +473,10 @@ describe('VenueDesignEditorial availability calendar', () => {
     expect(within(bookingCard).getByText('No availability this week')).toBeInTheDocument()
   })
 
-  const renderRequestVenue = (venueAdminConfig?: Parameters<typeof VenueDesignEditorial>[0]['venueAdminConfig']) => {
+  const renderRequestVenue = (
+    venueAdminConfig?: Parameters<typeof VenueDesignEditorial>[0]['venueAdminConfig'],
+    requestSchedule?: Parameters<typeof VenueDesignEditorial>[0]['requestSchedule']
+  ) => {
     mockUseVenueAvailabilityRange.mockReturnValue({ data: [], loading: false, error: null })
     return render(
       <VenueDesignEditorial
@@ -482,6 +485,7 @@ describe('VenueDesignEditorial availability calendar', () => {
           booking_mode: 'request_to_book',
         })}
         venueAdminConfig={venueAdminConfig}
+        requestSchedule={requestSchedule}
       />
     )
   }
@@ -524,7 +528,8 @@ describe('VenueDesignEditorial availability calendar', () => {
 
     expect(screen.getByText('Request your preferred time')).toBeInTheDocument()
     expect(screen.getByText('Request a time to book')).toBeInTheDocument()
-    expect(screen.getByText('No published availability shown')).toBeInTheDocument()
+    expect(screen.getByText('The venue confirms each request')).toBeInTheDocument()
+    expect(screen.queryByText('No published availability shown')).not.toBeInTheDocument()
     expect(screen.getByLabelText('Date')).toBeInTheDocument()
     expect(screen.getByLabelText('Start time')).toBeInTheDocument()
     expect(screen.getByLabelText('End time')).toBeInTheDocument()
@@ -534,6 +539,42 @@ describe('VenueDesignEditorial availability calendar', () => {
     expect(screen.queryByLabelText('What are you planning?')).not.toBeInTheDocument()
     expect(screen.queryByText('No availability this week')).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Coming Up' })).not.toBeInTheDocument()
+  })
+
+  it('shows the synced open windows on the venue page and starts inside the first one', () => {
+    renderRequestVenue(null, {
+      windows: [
+        { date: '2026-02-24', start_time: '08:00:00', end_time: '17:00:00' },
+        { date: '2026-02-26', start_time: '08:00:00', end_time: '20:00:00' },
+      ],
+      publishedThrough: '2026-02-26',
+    })
+
+    expect(screen.getByRole('button', { name: 'Tue, Feb 24 · 8:00 AM–5:00 PM' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Thu, Feb 26 · 8:00 AM–8:00 PM' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Date')).toHaveValue('2026-02-24')
+    expect(screen.getByLabelText('Start time')).toHaveValue('16:00')
+    expect(screen.queryByText(/No published availability|has not been published/)).not.toBeInTheDocument()
+  })
+
+  it('says plainly when no windows are published', () => {
+    renderRequestVenue(null, { windows: [], publishedThrough: null })
+
+    expect(screen.getByText(/The schedule has not been published for these dates yet\./)).toBeInTheDocument()
+  })
+
+  it('copies a link to the request page for the chosen time', async () => {
+    const writeText = jest.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    renderRequestVenue()
+    fillTimes()
+    fireEvent.click(screen.getByRole('button', { name: 'Copy link' }))
+
+    expect(await screen.findByRole('button', { name: 'Link copied' })).toBeInTheDocument()
+    expect(writeText).toHaveBeenCalledWith(
+      `${window.location.origin}/venue/memorial-park/request?date=2026-02-21&start=19%3A00&end=21%3A00`
+    )
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined })
   })
 
   it('puts start and end time on one row, with every control constrained to the card', () => {
@@ -662,7 +703,7 @@ describe('VenueDesignEditorial availability calendar', () => {
     expect(startValues).toEqual(['08:00', '09:00', '10:00', '11:00'])
 
     fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-02-23' } })
-    expect(screen.getByText("The venue isn't open on this day. Try another date.")).toBeInTheDocument()
+    expect(screen.getByText("The venue has no open times on this day. Try another date.")).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Request a time' }))
     expect(screen.getByText('Choose another date')).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -697,7 +738,11 @@ describe('VenueDesignEditorial availability calendar', () => {
     expect(mockCreateBooking).not.toHaveBeenCalled()
   })
 
-  const resumeRequest = (startTime: string, endTime: string) => {
+  const resumeRequest = (
+    startTime: string,
+    endTime: string,
+    requestSchedule?: Parameters<typeof renderRequestVenue>[1]
+  ) => {
     window.history.replaceState({}, '', '/venue/memorial-park')
     window.sessionStorage.setItem('play-bookings-auth-resume', JSON.stringify({
       returnTo: '/venue/memorial-park',
@@ -712,7 +757,7 @@ describe('VenueDesignEditorial availability calendar', () => {
         phone: '',
       },
     }))
-    renderRequestVenue()
+    renderRequestVenue(undefined, requestSchedule)
   }
 
   it('reopens the sheet after sign-in when the time can still be requested', async () => {
@@ -726,6 +771,16 @@ describe('VenueDesignEditorial availability calendar', () => {
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(screen.getByText("It's too late to request 11:00 AM. Choose a later time.")).toBeInTheDocument()
+  })
+
+  it('stays on the time fields after sign-in when the open window is gone', () => {
+    resumeRequest('19:00', '20:00', {
+      windows: [{ date: '2026-02-24', start_time: '08:00:00', end_time: '20:00:00' }],
+      publishedThrough: '2026-02-24',
+    })
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Use Tue, Feb 24, 2026 at 7:00 PM' })).toBeInTheDocument()
   })
 
   it('goes back to the time fields when the time passes while the sheet is open', async () => {

@@ -3,6 +3,7 @@ jest.mock('next/navigation', () => ({
   notFound: jest.fn(() => {
     throw new Error('NEXT_NOT_FOUND')
   }),
+  redirect: jest.fn(),
 }))
 
 jest.mock('@/lib/supabase/public-server', () => ({
@@ -11,6 +12,14 @@ jest.mock('@/lib/supabase/public-server', () => ({
 
 jest.mock('@/components/venue/venue-design-editorial', () => ({
   VenueDesignEditorial: jest.fn(() => null),
+}))
+
+jest.mock('@/components/layout/navigation', () => ({ Navigation: () => null }))
+jest.mock('@/components/venue/request-to-book/request-to-book-page', () => ({ RequestToBookPage: () => null }))
+
+const mockGetRequestSchedule = jest.fn()
+jest.mock('@/services/requestWindowService', () => ({
+  getRequestSchedule: (...args: unknown[]) => mockGetRequestSchedule(...args),
 }))
 
 const mockFindVenueMetadataBySlug = jest.fn()
@@ -39,6 +48,8 @@ jest.mock('@/services/availabilityService', () => ({
 // Import after mocks
 import { generateMetadata } from '../page'
 import VenuePage from '../page'
+import VenueRequestPage, { generateMetadata as generateRequestMetadata } from '../request/page'
+import { RequestToBookPage } from '@/components/venue/request-to-book/request-to-book-page'
 import { notFound } from 'next/navigation'
 import { createPublicServerClient } from '@/lib/supabase/public-server'
 
@@ -304,5 +315,64 @@ describe('VenuePage', () => {
     expect(mockNotFound).not.toHaveBeenCalled()
 
     consoleErrorSpy.mockRestore()
+  })
+
+  describe('request-to-book venues', () => {
+    const requestVenue = { ...venueRecord, instant_booking: false, booking_mode: 'request_to_book' }
+    const schedule = {
+      windows: [{ date: '2026-12-29', start_time: '08:00:00', end_time: '18:00:00' }],
+      publishedThrough: '2026-12-29',
+    }
+
+    it('passes the synced open windows into the venue page', async () => {
+      mockFindVenueBySlug.mockResolvedValue(requestVenue)
+      mockGetRequestSchedule.mockResolvedValue(schedule)
+
+      const result = await VenuePage({ params: Promise.resolve({ name: 'test-basketball-court' }) })
+
+      expect(mockGetRequestSchedule).toHaveBeenCalledWith('123')
+      expect(findVenueDesignEditorial(result).props.requestSchedule).toEqual(schedule)
+      expect(mockGetAvailableSlots).not.toHaveBeenCalled()
+    })
+
+    it('does not load request windows for other venues', async () => {
+      mockFindVenueBySlug.mockResolvedValue(venueRecord)
+
+      await VenuePage({ params: Promise.resolve({ name: 'test-basketball-court' }) })
+
+      expect(mockGetRequestSchedule).not.toHaveBeenCalled()
+    })
+
+    it('gives a shared link the windows and the time it names', async () => {
+      mockFindVenueBySlug.mockResolvedValue(requestVenue)
+      mockGetRequestSchedule.mockResolvedValue(schedule)
+
+      const result = await VenueRequestPage({
+        params: Promise.resolve({ name: 'test-basketball-court' }),
+        searchParams: Promise.resolve({ date: '2026-12-29', start: '09:00', end: '10:00' }),
+      })
+
+      const children = (result.props as { children: Array<{ type: unknown; props: Record<string, unknown> }> }).children
+      expect(children.find((child) => child.type === RequestToBookPage)?.props).toEqual(expect.objectContaining({
+        schedule,
+        initial: { date: '2026-12-29', startTime: '09:00', endTime: '10:00' },
+      }))
+    })
+
+    it('names the venue in the shared link preview and stays out of search engines', async () => {
+      mockFindVenueMetadataBySlug.mockResolvedValue({
+        name: 'Test Basketball Court',
+        primary_photo_url: 'https://example.com/hero.jpg',
+      })
+
+      const metadata = await generateRequestMetadata({
+        params: Promise.resolve({ name: 'test-basketball-court' }),
+        searchParams: Promise.resolve({}),
+      })
+
+      expect(metadata.title).toBe('Request to book Test Basketball Court')
+      expect(metadata.openGraph?.title).toBe('Request to book Test Basketball Court')
+      expect(metadata.robots).toEqual({ index: false })
+    })
   })
 })

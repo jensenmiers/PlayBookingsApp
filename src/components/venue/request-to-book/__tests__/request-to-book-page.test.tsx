@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { RequestToBookResumeState } from '@/lib/auth/authResume'
+import type { RequestSchedule } from '@/services/requestWindowService'
 import type { Venue } from '@/types'
 import { RequestToBookPage } from '../request-to-book-page'
 import type { RequestTimeValues, RequestToBookPolicy } from '../use-request-to-book-form'
@@ -97,7 +98,7 @@ describe('RequestToBookPage (desktop)', () => {
       })
 
       expectRequest('2026-11-28', '18:00', '19:00')
-      expect(screen.queryByText(/isn't open on this day/)).not.toBeInTheDocument()
+      expect(screen.queryByText(/no open times on this day/)).not.toBeInTheDocument()
     })
 
     it('picks the open hour closest to 6 PM when 6 PM is outside the window', () => {
@@ -175,7 +176,7 @@ describe('RequestToBookPage (desktop)', () => {
       renderPage({ operating_hours: saturdayMorning }, { date: '2026-11-24' })
 
       expect(screen.getByLabelText('Date')).toHaveValue('2026-11-24')
-      expect(screen.getByText(/isn't open on this day/)).toBeInTheDocument()
+      expect(screen.getByText(/no open times on this day/)).toBeInTheDocument()
     })
 
     it('fits the default time to a shared date without a time', () => {
@@ -256,7 +257,7 @@ describe('RequestToBookPage (desktop)', () => {
       pickDate('2026-11-26')
 
       expect(offeredStarts()).toEqual([])
-      expect(screen.getByText(/isn't open on this day/)).toBeInTheDocument()
+      expect(screen.getByText(/no open times on this day/)).toBeInTheDocument()
     })
 
     it('says a day is too late, not closed, and offers the next time the venue would accept', () => {
@@ -265,7 +266,7 @@ describe('RequestToBookPage (desktop)', () => {
       pickDate('2026-11-23')
 
       expect(screen.getByText("It's too late to request this day. Try a later date.")).toBeInTheDocument()
-      expect(screen.queryByText(/isn't open on this day/)).not.toBeInTheDocument()
+      expect(screen.queryByText(/no open times on this day/)).not.toBeInTheDocument()
       expectTimeNotChosen()
 
       fireEvent.click(screen.getByRole('button', { name: 'Use Tue, Nov 24, 2026 at 6:00 PM' }))
@@ -284,7 +285,7 @@ describe('RequestToBookPage (desktop)', () => {
       pickDate('2026-11-27')
 
       expect(offeredStarts()).toEqual(['18:30'])
-      expect(screen.queryByText(/isn't open on this day/)).not.toBeInTheDocument()
+      expect(screen.queryByText(/no open times on this day/)).not.toBeInTheDocument()
     })
 
     it('does not call the venue closed when the date is cleared', () => {
@@ -292,7 +293,7 @@ describe('RequestToBookPage (desktop)', () => {
       pickDate('')
 
       expect(offeredStarts()).toEqual([])
-      expect(screen.queryByText(/isn't open on this day|too late/)).not.toBeInTheDocument()
+      expect(screen.queryByText(/no open times on this day|too late/)).not.toBeInTheDocument()
     })
 
     it('asks for a new time when a shared time is now too soon, without sending it', () => {
@@ -390,6 +391,290 @@ describe('RequestToBookPage (desktop)', () => {
       fireEvent.click(screen.getByRole('button', { name: /^Sat / }))
 
       expectRequest('2026-12-12', '08:00', '13:00')
+    })
+  })
+
+  describe('synced open windows', () => {
+    const schedule: RequestSchedule = {
+      windows: [
+        { date: '2026-12-23', start_time: '08:30:00', end_time: '18:00:00' },
+        { date: '2026-12-29', start_time: '08:00:00', end_time: '18:00:00' },
+        { date: '2026-12-30', start_time: '08:00:00', end_time: '20:00:00' },
+      ],
+      publishedThrough: '2026-12-30',
+    }
+    const policy: RequestToBookPolicy = {
+      min_advance_booking_days: 1,
+      operating_hours: everyDay,
+      request_hint_windows: saturdayMorning,
+    }
+    const NOT_PUBLISHED = /The schedule has not been published for these dates yet\./
+    const renderSynced = (
+      initial?: Partial<RequestTimeValues>,
+      synced: RequestSchedule | null = schedule,
+      venueAdminConfig = policy
+    ) => render(
+      <RequestToBookPage
+        venue={venue}
+        venueSlug="church"
+        venueAdminConfig={venueAdminConfig}
+        schedule={synced}
+        initial={initial}
+      />
+    )
+    const windowLabels = () => screen.queryAllByRole('button', { name: /–/ }).map((button) => button.textContent)
+    const optionsOf = (label: string) =>
+      Array.from((screen.getByLabelText(label) as HTMLSelectElement).options)
+        .filter((option) => option.text !== 'Choose a time')
+        .map((option) => option.value)
+    const typeDetails = () => {
+      fireEvent.change(screen.getByLabelText('What are you planning?'), { target: { value: 'Team practice' } })
+      fireEvent.change(screen.getByLabelText('Message to host (optional)'), { target: { value: 'Ten players' } })
+      fireEvent.change(screen.getByLabelText('Phone'), { target: { value: '323-555-0199' } })
+    }
+    const expectDetailsKept = () => {
+      expect(screen.getByLabelText('What are you planning?')).toHaveValue('Team practice')
+      expect(screen.getByLabelText('Message to host (optional)')).toHaveValue('Ten players')
+      expect(screen.getByLabelText('Phone')).toHaveValue('323-555-0199')
+    }
+
+    beforeEach(() => jest.setSystemTime(new Date('2026-12-23T22:08:00.000Z'))) // Wednesday 2:08 PM in Los Angeles
+
+    it('shows the windows that can still be requested instead of the usually-open hints', () => {
+      renderSynced()
+
+      expect(windowLabels()).toEqual(['Tue, Dec 29 · 8:00 AM–6:00 PM', 'Wed, Dec 30 · 8:00 AM–8:00 PM'])
+      expect(screen.queryByText('Usually open')).not.toBeInTheDocument()
+      expect(screen.queryByText(NOT_PUBLISHED)).not.toBeInTheDocument()
+    })
+
+    it('defaults to an hour inside the next synced window, not one only operating hours allow', () => {
+      renderSynced()
+
+      expectRequest('2026-12-29', '17:00', '18:00')
+      expect(screen.getByText('$100.00')).toBeInTheDocument()
+    })
+
+    it('trims a window that opens inside the notice period and still offers its later hours', () => {
+      jest.setSystemTime(new Date('2026-12-28T22:10:00.000Z')) // Monday 2:10 PM in Los Angeles
+      renderSynced()
+
+      expect(windowLabels()).toEqual(['Tue, Dec 29 · 3:00 PM–6:00 PM', 'Wed, Dec 30 · 8:00 AM–8:00 PM'])
+      expectRequest('2026-12-29', '17:00', '18:00')
+      expect(optionsOf('Start time')).toEqual(['15:00', '16:00', '17:00'])
+    })
+
+    it('drops a window once less than an hour of it is left after the notice cutoff', () => {
+      jest.setSystemTime(new Date('2026-12-29T00:45:00.000Z')) // Monday 4:45 PM in Los Angeles
+      renderSynced()
+
+      expect(windowLabels()).toEqual(['Wed, Dec 30 · 8:00 AM–8:00 PM'])
+      expectRequest('2026-12-30', '18:00', '19:00')
+    })
+
+    it('leaves out blackout dates and hours the venue never accepts', () => {
+      renderSynced(undefined, schedule, {
+        ...policy,
+        blackout_dates: ['2026-12-29'],
+        operating_hours: everyDay.map((day) => ({ ...day, end_time: '19:00:00' })),
+      })
+
+      expect(windowLabels()).toEqual(['Wed, Dec 30 · 8:00 AM–7:00 PM'])
+    })
+
+    it('keeps a 9 AM start at 1 hour and $100, with 2 hours one tap away, inside the window', () => {
+      renderSynced()
+
+      fireEvent.change(screen.getByLabelText('Start time'), { target: { value: '09:00' } })
+      expectRequest('2026-12-29', '09:00', '10:00')
+      expect(screen.getByText('$100.00')).toBeInTheDocument()
+      expect(optionsOf('End time')[0]).toBe('10:00')
+      expect(optionsOf('End time').at(-1)).toBe('18:00')
+
+      fireEvent.click(screen.getByRole('button', { name: '2 hours' }))
+      expectRequest('2026-12-29', '09:00', '11:00')
+      expect(screen.getByText('$200.00')).toBeInTheDocument()
+    })
+
+    it('moves to a tapped window and keeps the chosen length', () => {
+      renderSynced({ date: '2026-12-29', startTime: '09:00', endTime: '11:00' })
+      fireEvent.click(screen.getByRole('button', { name: /^Wed, Dec 30/ }))
+
+      expectRequest('2026-12-30', '18:00', '20:00')
+    })
+
+    it('uses the tapped window when a confirmed booking splits the day', () => {
+      renderSynced(undefined, {
+        windows: [
+          { date: '2026-12-29', start_time: '08:00:00', end_time: '10:00:00' },
+          { date: '2026-12-29', start_time: '12:00:00', end_time: '18:00:00' },
+        ],
+        publishedThrough: '2026-12-29',
+      })
+      fireEvent.click(screen.getByRole('button', { name: /8:00 AM–10:00 AM/ }))
+
+      expectRequest('2026-12-29', '09:00', '10:00')
+    })
+
+    it('offers the nearest window for a stale link and keeps what was typed', async () => {
+      renderSynced({ date: '2026-12-24', startTime: '18:00', endTime: '19:00' })
+      typeDetails()
+
+      // Never switched silently: the shared date stays until the renter taps.
+      expect(screen.getByLabelText('Date')).toHaveValue('2026-12-24')
+      expect(screen.getByText('The venue has no open times on this day. Try another date.')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Use Tue, Dec 29, 2026 at 5:00 PM' }))
+
+      expectRequest('2026-12-29', '17:00', '18:00')
+      expectDetailsKept()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Send request' }))
+      await waitFor(() => expect(mockCreateBooking).toHaveBeenCalledWith(expect.objectContaining({
+        date: '2026-12-29', start_time: '17:00:00', end_time: '18:00:00',
+        activity: 'Team practice', notes: 'Ten players', phone: '323-555-0199',
+      })))
+    })
+
+    it('offers the nearest window for a shared date that has passed', () => {
+      renderSynced({ date: '2026-12-20', startTime: '09:00', endTime: '10:00' })
+
+      expect(screen.getByText("It's too late to request this day. Try a later date.")).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Use Tue, Dec 29, 2026 at 9:00 AM' }))
+
+      expectRequest('2026-12-29', '09:00', '10:00')
+    })
+
+    it('offers the window closest to the shared date, not the first one', () => {
+      renderSynced({ date: '2027-01-04', startTime: '10:00', endTime: '11:00' }, {
+        windows: [
+          ...schedule.windows,
+          { date: '2027-01-05', start_time: '08:00:00', end_time: '18:00:00' },
+        ],
+        publishedThrough: '2027-01-05',
+      })
+
+      expect(screen.getByRole('button', { name: 'Use Tue, Jan 5, 2027 at 10:00 AM' })).toBeInTheDocument()
+    })
+
+    it.each([
+      ['starts after the window', '19:00', '20:00'],
+      ['runs past the window', '17:00', '19:00'],
+    ])('offers the nearest time the same day when a shared time %s', (_, startTime, endTime) => {
+      renderSynced({ date: '2026-12-29', startTime, endTime })
+      typeDetails()
+
+      expect(screen.getByText('This time is outside the open hours. Choose another time.')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: /^Use Tue, Dec 29, 2026 at 5:00 PM$/ }))
+
+      expectRequest('2026-12-29', '17:00', '18:00')
+      expect(screen.queryByText(/outside the open hours/)).not.toBeInTheDocument()
+      expectDetailsKept()
+    })
+
+    it('offers the nearest later time when a shared start is now too soon', () => {
+      jest.setSystemTime(new Date('2026-12-28T22:10:00.000Z')) // Monday 2:10 PM in Los Angeles
+      renderSynced({ date: '2026-12-29', startTime: '09:00', endTime: '10:00' })
+
+      expect(screen.getByText("It's too late to request 9:00 AM. Choose a later time.")).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Use Tue, Dec 29, 2026 at 3:00 PM' }))
+
+      expectRequest('2026-12-29', '15:00', '16:00')
+    })
+
+    it('keeps the details of a resumed request whose window is gone', () => {
+      renderSynced()
+      const { onResume } = mockUseAuthResume.mock.lastCall[0] as { onResume: (state: RequestToBookResumeState) => void }
+      act(() => onResume({
+        type: 'request-to-book',
+        venueId: 'venue-1',
+        date: '2026-12-28',
+        startTime: '17:00',
+        endTime: '18:00',
+        activity: 'Team practice',
+        notes: 'Ten players',
+        phone: '323-555-0199',
+      }))
+      fireEvent.click(screen.getByRole('button', { name: 'Use Tue, Dec 29, 2026 at 5:00 PM' }))
+
+      expectRequest('2026-12-29', '17:00', '18:00')
+      expectDetailsKept()
+    })
+
+    it('uses operating hours past the last synced date and says the schedule is not published', () => {
+      renderSynced({ date: '2027-01-02', startTime: '19:00', endTime: '20:00' })
+
+      expectRequest('2027-01-02', '19:00', '20:00')
+      expect(screen.getByText(NOT_PUBLISHED)).toBeInTheDocument()
+    })
+
+    it('says so plainly and falls back to operating hours when no windows are published', () => {
+      renderSynced(undefined, { windows: [], publishedThrough: null })
+
+      expect(screen.getByText(NOT_PUBLISHED)).toBeInTheDocument()
+      expect(screen.getByText('Usually open')).toBeInTheDocument()
+      expectRequest('2026-12-24', '18:00', '19:00')
+    })
+
+    it('makes no claim about the schedule when it could not be loaded', () => {
+      renderSynced(undefined, null)
+
+      expect(screen.queryByText(NOT_PUBLISHED)).not.toBeInTheDocument()
+      expectRequest('2026-12-24', '18:00', '19:00')
+    })
+
+    describe('copy link', () => {
+      const writeText = jest.fn()
+
+      beforeEach(() => {
+        writeText.mockReset().mockResolvedValue(undefined)
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+      })
+      afterEach(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined }))
+
+      it('copies a link that restores the date, start and end', async () => {
+        const { unmount } = renderSynced()
+        fireEvent.change(screen.getByLabelText('Start time'), { target: { value: '09:00' } })
+        fireEvent.click(screen.getByRole('button', { name: '2 hours' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Copy link' }))
+
+        expect(await screen.findByRole('button', { name: 'Link copied' })).toBeInTheDocument()
+        const url = new URL(writeText.mock.calls[0][0])
+        expect(url.origin).toBe(window.location.origin)
+        expect(url.pathname).toBe('/venue/church/request')
+
+        unmount()
+        renderSynced({
+          date: url.searchParams.get('date')!,
+          startTime: url.searchParams.get('start')!,
+          endTime: url.searchParams.get('end')!,
+        })
+        expectRequest('2026-12-29', '09:00', '11:00')
+      })
+
+      it('asks for a new copy once the time changes', async () => {
+        renderSynced()
+        fireEvent.click(screen.getByRole('button', { name: 'Copy link' }))
+        await screen.findByRole('button', { name: 'Link copied' })
+        fireEvent.click(screen.getByRole('button', { name: /^Wed, Dec 30/ }))
+
+        expect(screen.getByRole('button', { name: 'Copy link' })).toBeInTheDocument()
+      })
+
+      it('shows the link to copy by hand when the browser blocks copying', async () => {
+        writeText.mockRejectedValue(new Error('NotAllowedError'))
+        renderSynced()
+        fireEvent.click(screen.getByRole('button', { name: 'Copy link' }))
+
+        expect(await screen.findByLabelText('Link to this time')).toHaveValue(
+          `${window.location.origin}/venue/church/request?date=2026-12-29&start=17%3A00&end=18%3A00`
+        )
+      })
+
+      it('is not offered for a time that cannot be requested', () => {
+        renderSynced({ date: '2026-12-24', startTime: '18:00', endTime: '19:00' })
+
+        expect(screen.queryByRole('button', { name: 'Copy link' })).not.toBeInTheDocument()
+      })
     })
   })
 
