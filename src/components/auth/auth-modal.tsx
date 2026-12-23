@@ -47,7 +47,14 @@ export function AuthModal() {
     }
   }
 
-  const handleEmailNavigation = () => {
+  const handleEmailNavigation = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    if (returnTo && resumeState?.type === 'request-to-book') {
+      // Leave the page before a modal rerender can consume the draft on the venue.
+      event.preventDefault()
+      persistAuthResumeState({ returnTo, resumeState })
+      navigateToUrl(event.currentTarget.getAttribute('href')!)
+      return
+    }
     closeAuthModal()
   }
 

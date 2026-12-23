@@ -1,9 +1,10 @@
 'use client'
 
 import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from 'react'
+import { replaceUrl } from '@/lib/auth/clientNavigation'
 import { useCurrentUser } from '@/hooks/useCurrentUser'
 import {
-  clearAuthResumeState,
+  pendingRequestReturnTo,
   getCurrentRelativeUrl,
   peekAuthResumeStateForReturnTo,
   type AuthResumeState,
@@ -49,7 +50,7 @@ interface AuthModalProviderProps {
 }
 
 export function AuthModalProvider({ children }: AuthModalProviderProps) {
-  const { user } = useCurrentUser()
+  const { user, loading } = useCurrentUser()
   
   const [state, setState] = useState<AuthModalState>({
     isOpen: false,
@@ -69,10 +70,24 @@ export function AuthModalProvider({ children }: AuthModalProviderProps) {
 
   useEffect(() => {
     const currentReturnTo = getCurrentRelativeUrl()
-    const storedResumeState = peekAuthResumeStateForReturnTo(currentReturnTo)
-    if (!storedResumeState && typeof window !== 'undefined' && window.sessionStorage.getItem('play-bookings-auth-resume')) {
-      clearAuthResumeState()
+    const pending = pendingRequestReturnTo()
+    if (pending) {
+      const { pathname, search } = window.location
+      const params = new URLSearchParams(search)
+      const signingIn = ['/auth/login', '/auth/register', '/auth/complete-profile'].includes(pathname)
+      // A failed provider sign-in reaches the login page without a return address.
+      if (signingIn && (params.get('returnTo') ?? params.get('next') ?? pending) === pending) return
+      // A provider can finish sign-in at the default destination instead of the venue.
+      if (currentReturnTo === '/search') {
+        if (loading) return
+        if (user) {
+          replaceUrl(pending)
+          return
+        }
+      }
     }
+    // Discard drafts when another page loads.
+    peekAuthResumeStateForReturnTo(currentReturnTo)
   })
 
   const openAuthModal = useCallback((options?: OpenAuthModalOptions) => {
