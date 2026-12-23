@@ -159,7 +159,7 @@ export function RequestTimeFields({ form }: { form: RequestToBookForm }) {
 }
 
 export function RequestPriceSummary({ form, hourlyRate }: { form: RequestToBookForm; hourlyRate: number }) {
-  if (form.hours <= 0) {
+  if (!form.endOptions.includes(form.endTime)) {
     return null
   }
 

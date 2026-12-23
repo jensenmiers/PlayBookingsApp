@@ -204,6 +204,29 @@ describe('RequestToBookPage (desktop)', () => {
     })))
   })
 
+  it('hides the estimate for a 30-minute hint until a valid duration is selected', () => {
+    render(
+      <RequestToBookPage
+        venue={venue}
+        venueSlug="church"
+        venueAdminConfig={{
+          operating_hours: [{ day_of_week: 6, start_time: '18:00:00', end_time: '21:00:00' }],
+          request_hint_windows: [{ day_of_week: 6, start_time: '18:00:00', end_time: '18:30:00' }],
+        }}
+      />
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: /^Sat / }))
+
+    expect(screen.queryByText('$50.00')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Estimate only/)).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '1 hour' }))
+
+    expect(screen.getByLabelText('End time')).toHaveValue('19:00')
+    expect(screen.getByText('$100.00')).toBeInTheDocument()
+  })
+
   it('disables two hours when only 90 minutes remain before closing', () => {
     render(
       <RequestToBookPage
