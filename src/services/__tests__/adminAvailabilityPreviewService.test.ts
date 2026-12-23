@@ -404,4 +404,25 @@ describe('adminAvailabilityPreviewService', () => {
     expect(result.changed_day_count).toBe(1)
     expect(result.has_unpublished_changes).toBe(true)
   })
+
+  it.each([
+    ['request_to_book', [{ start_time: '09:00:00', end_time: '12:00:00' }]],
+    ['approval_slots', [{ start_time: '11:00:00', end_time: '12:00:00' }]],
+  ])('applies the same booking rules as search to a %s draft', async (booking_mode, expected) => {
+    const booking = { venue_id: 'venue-1', date: '2026-03-10', status: 'pending' }
+    mockPreviewServiceQueries({
+      venue: { id: 'venue-1', booking_mode },
+      configRow: { venue_id: 'venue-1', operating_hours: baseRequest.operating_hours },
+      bookingRows: [{ ...booking, start_time: '09:00:00', end_time: '10:00:00' }],
+      recurringRows: [{ ...booking, start_time: '10:00:00', end_time: '11:00:00' }],
+    })
+
+    const { draft_preview } = await new AdminAvailabilityPreviewService().getVenueAvailabilityPreview({
+      venueId: 'venue-1',
+      request: baseRequest,
+      now: new Date('2026-03-10T08:00:00-08:00'),
+    })
+
+    expect(draft_preview[0].private_booking).toEqual(expected)
+  })
 })

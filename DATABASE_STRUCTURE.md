@@ -16,7 +16,7 @@ It is intentionally not a column-by-column reference.
 - Gap (accepted 2026-12-23): request-to-book venues do not treat `external_availability_blocks` or `recurring_bookings` as busy time.
   - The venue and request pages (`src/services/requestWindowService.ts`) subtract only confirmed `bookings` from the synced windows, so a time blocked by a connected calendar or a recurring booking still shows as open.
   - Nothing later catches it. Request creation skips conflict checks for these venues, and confirming a request (`src/services/bookingRequestService.ts`) checks only for overlapping confirmed `bookings`.
-  - `get_regular_available_slot_instances` (search) still applies both today. The owner decided search should ignore them too for request-to-book venues, so it matches the page. That change is planned, not made.
+  - `get_regular_available_slot_instances` (search) ignores both for request-to-book venues too, by the owner's decision, so it matches the page. Instant and approval venues still apply both.
   - Why it is fine for now: First Presbyterian Church of Hollywood is the only active request-to-book venue. It has no rows in either table, and its admins do not manage their own hours in the app.
   - Revisit before a request-to-book venue connects a calendar, gets recurring bookings, or lets its admins set their own hours. Then change the pages, search and the confirm check together.
 
@@ -104,6 +104,7 @@ It is intentionally not a column-by-column reference.
    - `venue_admin_configs.insurance_requires_manual_approval` and `venue_admin_configs.insurance_document_types` were removed.
 8. Next-available discovery combines canonical rentals with future open-gym sessions:
    - `get_regular_available_slot_instances` is the canonical regular eligibility function used by both venue availability regular reads and next-available discovery.
+   - For request-to-book venues it returns the same windows as the venue page: synced slots minus confirmed bookings, inside operating hours, trimmed to the notice cutoff. Pending requests and open-gym sessions do not hide a window. One slot can come back as several windows, so `slot_id` is not unique there. Change it together with `src/services/requestWindowService.ts` and `getRequestableWindows`; `scripts/__tests__/request-to-book-search-windows.test.ts` checks that they agree.
    - `get_venues_with_next_available` unions that regular eligibility core with active `info_only_open_gym` instances for venues with drop-in enabled.
    - Its `p_access_filter` argument scopes candidate selection before choosing the earliest slot: `all` considers both slot types, `open_gym` considers open-gym sessions, and `private_rental` considers regular rental slots.
    - Open-gym discovery excludes past starts, blackout/holiday dates, and external availability blocks, but does not apply rental minimum-notice policy.
@@ -122,6 +123,8 @@ It is intentionally not a column-by-column reference.
    - Slot `action_type = info_only_open_gym` remains per-slot UX (info modal, no in-app booking), not a venue category.
 
 ## Operational Notes
+
+- `20261223000100_match_request_to_book_search_to_page.sql` is applied in production (recorded as version `20261223230426`). To undo it, run `get_regular_available_slot_instances` from `20260514000100_exact_minimum_advance_policy.sql` again.
 
 - `20261218043647_confirm_current_paid_booking.sql` is applied in production. Only the service role can execute the function; `anon` and `authenticated` cannot.
 

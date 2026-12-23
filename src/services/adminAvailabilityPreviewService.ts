@@ -570,7 +570,7 @@ export class AdminAvailabilityPreviewService {
       { data: recurringRows, error: recurringError },
       externalBlocksResult,
     ] = await Promise.all([
-      adminClient.from('venues').select('id').eq('id', args.venueId).maybeSingle(),
+      adminClient.from('venues').select('id, booking_mode').eq('id', args.venueId).maybeSingle(),
       adminClient.from('venue_admin_configs').select('*').eq('venue_id', args.venueId).maybeSingle(),
       adminClient
         .from('slot_templates')
@@ -639,8 +639,11 @@ export class AdminAvailabilityPreviewService {
 
     const availabilityService = new AvailabilityService()
     const liveSlots = await availabilityService.getAvailableSlots(args.venueId, dateFrom, dateTo)
+    // Like search: only confirmed bookings take time from a request-to-book venue.
+    const isRequestToBook = venue.booking_mode === 'request_to_book'
     const previewBookings = ((bookingRows || []) as PreviewBookingWindow[])
-    const previewRecurring = ((recurringRows || []) as PreviewBookingWindow[])
+      .filter((booking) => !isRequestToBook || booking.status === 'confirmed')
+    const previewRecurring = isRequestToBook ? [] : ((recurringRows || []) as PreviewBookingWindow[])
     const previewExternalBlocks = isMissingExternalBlocksTable
       ? []
       : ((externalBlocksResult.data || []) as PreviewExternalBlock[])
