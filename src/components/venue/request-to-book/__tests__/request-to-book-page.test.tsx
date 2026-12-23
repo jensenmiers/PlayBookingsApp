@@ -93,6 +93,167 @@ describe('RequestToBookPage (desktop)', () => {
     expect(asteriskFor('request-phone')).toBeInTheDocument()
   })
 
+  it('keeps a 1 hour request when the start time moves earlier', () => {
+    render(<RequestToBookPage venue={venue} venueSlug="church" initial={{ date: '2026-11-28' }} />)
+
+    fireEvent.change(screen.getByLabelText('Start time'), { target: { value: '09:00' } })
+
+    expect(screen.getByLabelText('End time')).toHaveValue('10:00')
+    expect(screen.getByText('$100.00')).toBeInTheDocument()
+  })
+
+  it('keeps the chosen length when the start time changes', () => {
+    render(
+      <RequestToBookPage
+        venue={venue}
+        venueSlug="church"
+        initial={{ date: '2026-11-28', startTime: '18:00', endTime: '20:00' }}
+      />
+    )
+
+    fireEvent.change(screen.getByLabelText('Start time'), { target: { value: '09:00' } })
+
+    expect(screen.getByLabelText('End time')).toHaveValue('11:00')
+  })
+
+  it('keeps two hours when a later overlapping window covers the full request', () => {
+    render(
+      <RequestToBookPage
+        venue={venue}
+        venueSlug="church"
+        venueAdminConfig={{
+          operating_hours: [
+            { day_of_week: 6, start_time: '08:00:00', end_time: '12:00:00' },
+            { day_of_week: 6, start_time: '11:00:00', end_time: '15:00:00' },
+          ],
+        }}
+        initial={{ date: '2026-11-28', startTime: '12:00', endTime: '14:00' }}
+      />
+    )
+
+    const start = screen.getByLabelText('Start time')
+    fireEvent.change(start, { target: { value: '11:00' } })
+
+    expect(screen.getByLabelText('End time')).toHaveValue('13:00')
+    expect(screen.getByRole('button', { name: '2 hours' })).toBeEnabled()
+    expect(screen.getByText('$200.00')).toBeInTheDocument()
+    expect(start.querySelectorAll('option[value="11:00"]')).toHaveLength(1)
+
+    // A request starting before the overlap must still fit in the first window.
+    fireEvent.change(start, { target: { value: '10:00' } })
+    expect(screen.getByLabelText('End time').querySelector('option[value="13:00"]')).toBeNull()
+  })
+
+  it('ends at closing time when the chosen length runs past it', () => {
+    render(
+      <RequestToBookPage
+        venue={venue}
+        venueSlug="church"
+        venueAdminConfig={{ operating_hours: [{ day_of_week: 6, start_time: '08:00:00', end_time: '12:00:00' }] }}
+        initial={{ date: '2026-11-28', startTime: '08:00', endTime: '10:00' }}
+      />
+    )
+
+    fireEvent.change(screen.getByLabelText('Start time'), { target: { value: '11:00' } })
+
+    expect(screen.getByLabelText('End time')).toHaveValue('12:00')
+  })
+
+  it('switches between 1 and 2 hours in one tap', () => {
+    render(<RequestToBookPage venue={venue} venueSlug="church" initial={{ date: '2026-11-28' }} />)
+
+    expect(screen.getByRole('button', { name: '1 hour' })).toHaveAttribute('aria-pressed', 'true')
+
+    fireEvent.click(screen.getByRole('button', { name: '2 hours' }))
+
+    expect(screen.getByLabelText('End time')).toHaveValue('20:00')
+    expect(screen.getByText('$200.00')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '2 hours' })).toHaveAttribute('aria-pressed', 'true')
+
+    fireEvent.click(screen.getByRole('button', { name: '1 hour' }))
+
+    expect(screen.getByLabelText('End time')).toHaveValue('19:00')
+  })
+
+  it.each([
+    ['1 hour', '19:30', '$100.00'],
+    ['2 hours', '20:30', '$200.00'],
+  ])('preserves the half-hour hint when selecting %s', async (label, endTime, price) => {
+    render(
+      <RequestToBookPage
+        venue={venue}
+        venueSlug="church"
+        venueAdminConfig={{
+          operating_hours: [{ day_of_week: 6, start_time: '18:30:00', end_time: '20:30:00' }],
+          request_hint_windows: [{ day_of_week: 6, start_time: '18:30:00', end_time: '19:30:00' }],
+        }}
+      />
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: /^Sat / }))
+    fireEvent.click(screen.getByRole('button', { name: label }))
+
+    expect(screen.getByLabelText('End time')).toHaveValue(endTime)
+    expect(screen.getByLabelText('Start time')).toHaveValue('18:30')
+    expect(screen.getByText(price)).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('What are you planning?'), { target: { value: 'Pickup run' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send request' }))
+    await waitFor(() => expect(mockCreateBooking).toHaveBeenCalledWith(expect.objectContaining({
+      start_time: '18:30:00',
+      end_time: `${endTime}:00`,
+    })))
+  })
+
+  it('hides the estimate for a 30-minute hint until a valid duration is selected', () => {
+    render(
+      <RequestToBookPage
+        venue={venue}
+        venueSlug="church"
+        venueAdminConfig={{
+          operating_hours: [{ day_of_week: 6, start_time: '18:00:00', end_time: '21:00:00' }],
+          request_hint_windows: [{ day_of_week: 6, start_time: '18:00:00', end_time: '18:30:00' }],
+        }}
+      />
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: /^Sat / }))
+
+    expect(screen.queryByText('$50.00')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Estimate only/)).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '1 hour' }))
+
+    expect(screen.getByLabelText('End time')).toHaveValue('19:00')
+    expect(screen.getByText('$100.00')).toBeInTheDocument()
+  })
+
+  it('disables two hours when only 90 minutes remain before closing', () => {
+    render(
+      <RequestToBookPage
+        venue={venue}
+        venueSlug="church"
+        venueAdminConfig={{ operating_hours: [{ day_of_week: 6, start_time: '08:00:00', end_time: '20:00:00' }] }}
+        initial={{ date: '2026-11-28', startTime: '18:30', endTime: '19:30' }}
+      />
+    )
+
+    expect(screen.getByRole('button', { name: '1 hour' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: '2 hours' })).toBeDisabled()
+  })
+
+  it('disables 2 hours when it would run past closing time', () => {
+    render(
+      <RequestToBookPage
+        venue={venue}
+        venueSlug="church"
+        venueAdminConfig={{ operating_hours: [{ day_of_week: 6, start_time: '08:00:00', end_time: '12:00:00' }] }}
+        initial={{ date: '2026-11-28', startTime: '11:00', endTime: '12:00' }}
+      />
+    )
+
+    expect(screen.getByRole('button', { name: '2 hours' })).toBeDisabled()
+  })
+
   it('sends the request and shows the received screen', async () => {
     render(
       <RequestToBookPage

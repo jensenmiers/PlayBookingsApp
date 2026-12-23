@@ -9,6 +9,7 @@ import { useRequestToBookAuthResume } from '@/lib/auth/useAuthResume'
 import type { RequestToBookResumeState } from '@/lib/auth/authResume'
 import { getMinimumAdvanceDate } from '@/lib/venuePlanning'
 import { addDaysToDateString, formatTime, getDateStringInTimeZone, PLATFORM_TIME_ZONE } from '@/utils/dateHelpers'
+import { minutesToTime, timeToMinutes } from '@/utils/slotSplitting'
 import type { OperatingHourWindow, Venue, VenueAdminConfig } from '@/types'
 
 export type RequestToBookPolicy = Partial<Pick<
@@ -28,14 +29,10 @@ export const OTHER_ACTIVITY = 'Other'
 const DEFAULT_START_TIME = '18:00'
 const DEFAULT_END_TIME = '19:00'
 // Used only when the venue has no operating hours configured at all.
-const DEFAULT_OPEN_WINDOW = { open: 6, close: 23 }
+const DEFAULT_OPEN_WINDOW = { open: 6 * 60, close: 23 * 60 }
 
-export function toHour(time: string): number {
-  return Number(time.split(':')[0])
-}
-
-export function hourToTime(hour: number): string {
-  return `${String(hour).padStart(2, '0')}:00`
+function pickerTime(minutes: number): string {
+  return minutesToTime(minutes).slice(0, 5)
 }
 
 function toApiTime(value: string): string {
@@ -47,7 +44,7 @@ function getDayOfWeek(date: string): number {
   return new Date(year, month - 1, day).getDay()
 }
 
-/** Whole-hour windows the venue accepts on a date. Requests are whole hours (server rule). */
+/** Minutes since midnight. Only the duration needs to be a whole number of hours. */
 function getOpenWindows(date: string, operatingHours: OperatingHourWindow[]): Array<{ open: number; close: number }> {
   if (operatingHours.length === 0) {
     return [DEFAULT_OPEN_WINDOW]
@@ -56,10 +53,10 @@ function getOpenWindows(date: string, operatingHours: OperatingHourWindow[]): Ar
   return operatingHours
     .filter((window) => window.day_of_week === dayOfWeek)
     .map((window) => ({
-      open: Math.ceil(toHour(window.start_time) + Number(window.start_time.split(':')[1] || 0) / 60),
-      close: toHour(window.end_time),
+      open: timeToMinutes(window.start_time),
+      close: timeToMinutes(window.end_time),
     }))
-    .filter((window) => window.close > window.open)
+    .filter((window) => window.close - window.open >= 60)
 }
 
 function nextDateForWeekday(fromDate: string, weekday: number): string {
@@ -117,19 +114,31 @@ export function useRequestToBookForm({
   // Until the renter types, the field shows the phone saved on their profile.
   const phone = phoneInput ?? user?.phone ?? ''
   const activity = activityChoice === OTHER_ACTIVITY ? activityOther.trim() : activityChoice
-  const hours = toHour(endTime) - toHour(startTime)
+  const startMinutes = timeToMinutes(startTime)
+  const hours = (timeToMinutes(endTime) - startMinutes) / 60
   const estimatedTotal = hours > 0 ? venue.hourly_rate * hours : 0
 
   const openWindows = getOpenWindows(date, operatingHours)
-  const startOptions = openWindows.flatMap((window) =>
-    Array.from({ length: window.close - window.open }, (_, index) => window.open + index)
-  )
-  const startWindow = openWindows.find(
-    (window) => toHour(startTime) >= window.open && toHour(startTime) < window.close
-  )
-  const endOptions = startWindow
-    ? Array.from({ length: startWindow.close - toHour(startTime) }, (_, index) => toHour(startTime) + index + 1)
-    : []
+  const endTimesFor = (start: number) => {
+    // A single window must cover the whole request, even when windows overlap.
+    let latestClose = start
+    for (const { open, close } of openWindows) {
+      if (open <= start && close > latestClose) latestClose = close
+    }
+    return Array.from({ length: Math.floor((latestClose - start) / 60) }, (_, index) =>
+      pickerTime(start + (index + 1) * 60)
+    )
+  }
+  const endOptions = endTimesFor(startMinutes)
+  // Keep the usual on-the-hour choices and include the current hint or resumed start.
+  const starts = new Set<string>()
+  for (const { open, close } of openWindows) {
+    for (let start = Math.ceil(open / 60) * 60; start + 60 <= close; start += 60) {
+      starts.add(pickerTime(start))
+    }
+  }
+  if (endOptions.length) starts.add(startTime)
+  const startOptions = Array.from(starts).sort()
 
   const resumeState = (): RequestToBookResumeState => ({
     type: 'request-to-book',
@@ -163,11 +172,13 @@ export function useRequestToBookForm({
     onResume: handleResumeRequest,
   })
 
+  /** Moves the start and keeps the chosen length (1 hour by default), ending no later than closing time. */
   const changeStartTime = (value: string) => {
+    const options = endTimesFor(timeToMinutes(value))
+    if (!options.length) return
+    const duration = Number.isInteger(hours) && hours > 0 ? hours : 1
     setStartTime(value)
-    if (toHour(endTime) <= toHour(value)) {
-      setEndTime(hourToTime(toHour(value) + 1))
-    }
+    setEndTime(options[Math.min(duration, options.length) - 1])
   }
 
   const applyHint = (hint: OperatingHourWindow) => {
@@ -183,8 +194,8 @@ export function useRequestToBookForm({
 
   const getTimeError = (): string | null => {
     if (!date) return 'Choose a date'
-    if (!startOptions.includes(toHour(startTime))) return 'Choose a start time when the venue is open'
-    if (!endOptions.includes(toHour(endTime))) return `Pick an end time after ${formatTime(startTime)}`
+    if (!startOptions.includes(startTime)) return 'Choose a start time when the venue is open'
+    if (!endOptions.includes(endTime)) return `Pick an end time after ${formatTime(startTime)}`
     return null
   }
 
