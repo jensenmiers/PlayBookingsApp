@@ -3,6 +3,7 @@
 import Image from 'next/image'
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
+import type { RequestSchedule } from '@/services/requestWindowService'
 import type { Venue } from '@/types'
 import {
   useRequestToBookForm,
@@ -10,6 +11,7 @@ import {
   type RequestToBookPolicy,
 } from './use-request-to-book-form'
 import {
+  CopyRequestLink,
   RequestDetailsFields,
   RequestFormError,
   RequestPriceSummary,
@@ -22,14 +24,16 @@ export function RequestToBookPage({
   venue,
   venueSlug,
   venueAdminConfig = null,
+  schedule = null,
   initial,
 }: {
   venue: Venue
   venueSlug: string
   venueAdminConfig?: RequestToBookPolicy | null
+  schedule?: RequestSchedule | null
   initial?: Partial<RequestTimeValues>
 }) {
-  const form = useRequestToBookForm({ venue, venueAdminConfig, initial })
+  const form = useRequestToBookForm({ venue, venueAdminConfig, schedule, initial })
   const photo = venue.photos?.[0]
 
   return (
@@ -49,6 +53,7 @@ export function RequestToBookPage({
             <section className="space-y-l">
               <h2 className="text-lg font-semibold text-secondary-50">Your event</h2>
               <RequestTimeFields form={form} />
+              <CopyRequestLink form={form} venuePath={`/venue/${venueSlug}`} />
               <RequestDetailsFields form={form} />
             </section>
 

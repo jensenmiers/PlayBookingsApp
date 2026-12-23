@@ -3,7 +3,8 @@ import type { Metadata } from 'next'
 import { Navigation } from '@/components/layout/navigation'
 import { RequestToBookPage } from '@/components/venue/request-to-book/request-to-book-page'
 import { createPublicServerClient } from '@/lib/supabase/public-server'
-import { findVenueAdminConfigByVenueId, findVenueBySlug } from '@/lib/venuePage'
+import { findVenueAdminConfigByVenueId, findVenueBySlug, findVenueMetadataBySlug } from '@/lib/venuePage'
+import { getRequestSchedule } from '@/services/requestWindowService'
 import { resolveVenueBookingMode } from '@/lib/booking-mode'
 import type { Venue } from '@/types'
 
@@ -12,9 +13,22 @@ type PageProps = {
   searchParams: Promise<{ date?: string; start?: string; end?: string }>
 }
 
-export const metadata: Metadata = {
-  title: 'Request to book',
-  robots: { index: false },
+/** Names the venue, so a link pasted into a group chat says what it is for. */
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+  const { name: slug } = await params
+  const venue = await findVenueMetadataBySlug(createPublicServerClient(), slug)
+  if (!venue) return { title: 'Request to book', robots: { index: false } }
+
+  const title = `Request to book ${venue.name}`
+  const description = 'Pick a time and send a request. The venue confirms by email.'
+  const images = venue.primary_photo_url ? { images: [venue.primary_photo_url] } : {}
+  return {
+    title,
+    description,
+    robots: { index: false },
+    openGraph: { title, description, type: 'website', ...images },
+    twitter: { card: 'summary_large_image', title, description, ...images },
+  }
 }
 
 export default async function VenueRequestPage({ params, searchParams }: PageProps) {
@@ -31,7 +45,10 @@ export default async function VenueRequestPage({ params, searchParams }: PagePro
     redirect(`/venue/${slug}`)
   }
 
-  const venueAdminConfig = await findVenueAdminConfigByVenueId(supabase, venue.id)
+  const [venueAdminConfig, schedule] = await Promise.all([
+    findVenueAdminConfigByVenueId(supabase, venue.id),
+    getRequestSchedule(venue.id),
+  ])
 
   return (
     <div className="min-h-screen bg-secondary-900">
@@ -40,6 +57,7 @@ export default async function VenueRequestPage({ params, searchParams }: PagePro
         venue={venue as Venue}
         venueSlug={slug}
         venueAdminConfig={venueAdminConfig}
+        schedule={schedule}
         initial={{ date, startTime: start, endTime: end }}
       />
     </div>

@@ -1,10 +1,12 @@
 'use client'
 
+import { useState } from 'react'
 import Link from 'next/link'
 import { format } from 'date-fns'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { formatTime } from '@/utils/dateHelpers'
+import { formatTime, parseLocalDate } from '@/utils/dateHelpers'
+import { minutesToTime } from '@/utils/slotSplitting'
 import {
   OTHER_ACTIVITY,
   REQUEST_ACTIVITY_OPTIONS,
@@ -40,10 +42,39 @@ export function formatRequestDate(date: string): string {
   return format(new Date(year, month - 1, day), 'EEEE, MMMM d, yyyy')
 }
 
+function getTimeProblemMessage(form: RequestToBookForm): string | null {
+  if (form.unavailableDay === 'too_soon') return "It's too late to request this day. Try a later date."
+  if (form.unavailableDay) return 'The venue has no open times on this day. Try another date.'
+  if (form.startProblem === 'too_soon') {
+    return `It's too late to request ${formatTime(form.startTime)}. Choose a later time.`
+  }
+  return form.outsideOpenHours ? 'This time is outside the open hours. Choose another time.' : null
+}
+
 /** Date on its own row; start and end side by side on one row, at every width. */
 export function RequestTimeFields({ form }: { form: RequestToBookForm }) {
+  const timeProblem = getTimeProblemMessage(form)
+
   return (
     <div className="min-w-0 space-y-m">
+      {form.openWindows.length > 0 ? (
+        <div className="space-y-xs">
+          <p className={labelClassName}>Open times</p>
+          <div className="flex flex-wrap gap-xs">
+            {form.openWindows.map((window) => (
+              <button
+                key={`${window.date}-${window.open}-${window.close}`}
+                type="button"
+                onClick={() => form.applyWindow(window)}
+                className="min-h-11 rounded-full border border-secondary-50/15 px-m py-xxs text-sm text-secondary-50/80 transition-colors hover:border-primary-400/50 hover:text-secondary-50"
+              >
+                {format(parseLocalDate(window.date), 'EEE, MMM d')} · {formatTime(minutesToTime(window.open))}–{formatTime(minutesToTime(window.close))}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
       {form.hintWindows.length > 0 ? (
         <div className="space-y-xs">
           <p className={labelClassName}>Usually open</p>
@@ -86,6 +117,12 @@ export function RequestTimeFields({ form }: { form: RequestToBookForm }) {
           ) : null}
         </div>
       </div>
+
+      {form.scheduleNotPublished ? (
+        <p className="text-sm text-secondary-50/60">
+          The schedule has not been published for these dates yet. You can still request a time.
+        </p>
+      ) : null}
 
       {/* minmax(0,1fr): default 1fr uses minmax(auto,1fr) so WebKit select min-content widens the column */}
       <div data-testid="request-time-row" className="grid w-full min-w-0 max-w-full grid-cols-[repeat(2,minmax(0,1fr))] gap-m">
@@ -151,23 +188,56 @@ export function RequestTimeFields({ form }: { form: RequestToBookForm }) {
         })}
       </div>
 
-      {form.unavailableDay ? (
+      {timeProblem ? (
         <div className="space-y-s">
-          <p className="text-sm text-secondary-50/60">
-            {form.unavailableDay === 'too_soon'
-              ? "It's too late to request this day. Try a later date."
-              : "The venue isn't open on this day. Try another date."}
-          </p>
+          <p className="text-sm text-secondary-50/60">{timeProblem}</p>
           {form.nextOpening ? (
             <Button type="button" variant="outline" onClick={form.applyNextOpening}>
               Use {formatShortDate(form.nextOpening.date)} at {formatTime(form.nextOpening.startTime)}
             </Button>
           ) : null}
         </div>
-      ) : form.startProblem === 'too_soon' ? (
-        <p className="text-sm text-secondary-50/60">
-          It&apos;s too late to request {formatTime(form.startTime)}. Choose a later time.
-        </p>
+      ) : null}
+    </div>
+  )
+}
+
+/** Path to the request page for the chosen time. Opening it restores the date, start and end. */
+export function buildRequestPath(venuePath: string, form: RequestToBookForm): string {
+  const params = new URLSearchParams({ date: form.date, start: form.startTime, end: form.endTime })
+  return `${venuePath}/request?${params.toString()}`
+}
+
+/** Copies a link to the exact date and time, for a group chat. */
+export function CopyRequestLink({ form, venuePath }: { form: RequestToBookForm; venuePath: string }) {
+  const [result, setResult] = useState<{ path: string; copied: boolean } | null>(null)
+  if (!form.endOptions.includes(form.endTime)) return null
+
+  const path = buildRequestPath(venuePath, form)
+  // A link copied for an earlier choice no longer matches what is on screen.
+  const current = result?.path === path ? result : null
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}${path}`)
+      setResult({ path, copied: true })
+    } catch {
+      setResult({ path, copied: false })
+    }
+  }
+
+  return (
+    <div className="space-y-xs">
+      <Button type="button" variant="ghost" className="min-h-11 w-full" onClick={() => void copy()}>
+        {current?.copied ? 'Link copied' : 'Copy link'}
+      </Button>
+      {current && !current.copied ? (
+        <Input
+          aria-label="Link to this time"
+          readOnly
+          value={`${window.location.origin}${path}`}
+          onFocus={(event) => event.currentTarget.select()}
+        />
       ) : null}
     </div>
   )

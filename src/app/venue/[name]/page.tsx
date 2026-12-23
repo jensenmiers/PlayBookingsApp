@@ -12,6 +12,7 @@ import {
   venueToSeoMetadata,
 } from '@/lib/venueSeo'
 import { AvailabilityService, type UnifiedAvailableSlot } from '@/services/availabilityService'
+import { getRequestSchedule } from '@/services/requestWindowService'
 import { resolveVenueBookingMode } from '@/lib/booking-mode'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
@@ -122,6 +123,8 @@ export default async function VenuePage({ params }: PageProps) {
     }
   }
 
+  const requestSchedule = isRequestToBook ? await getRequestSchedule(venue.id) : null
+
   const availabilityMs = measureDurationMs(availabilityStartTime)
 
   logPerformance('venue-page-load', {
@@ -145,6 +148,7 @@ export default async function VenuePage({ params }: PageProps) {
         venueAdminConfig={venueAdminConfig}
         initialAvailability={initialAvailabilityFallback ? undefined : initialAvailability}
         initialPublishedThrough={initialPublishedThrough}
+        requestSchedule={requestSchedule}
         faqStyle="accordion"
         bottomGallery="strip"
       />

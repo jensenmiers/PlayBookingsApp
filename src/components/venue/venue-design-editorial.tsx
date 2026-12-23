@@ -23,6 +23,7 @@ import { getBookingModeDisplay, resolveVenueBookingMode } from '@/lib/booking-mo
 import { getCurrentRelativeUrl, peekAuthResumeStateForReturnTo } from '@/lib/auth/authResume'
 import { useSlotBookingAuthResume } from '@/lib/auth/useAuthResume'
 import { buildVenuePlanningFact } from '@/lib/venuePlanning'
+import type { RequestSchedule } from '@/services/requestWindowService'
 import type { Venue } from '@/types'
 
 interface VenueDesignEditorialProps {
@@ -30,6 +31,7 @@ interface VenueDesignEditorialProps {
   venueAdminConfig?: RequestToBookPolicy | null
   initialAvailability?: ComputedAvailabilitySlot[]
   initialPublishedThrough?: string | null
+  requestSchedule?: RequestSchedule | null
   faqStyle?: 'none' | 'accordion' | 'tabs' | 'list'
   bottomGallery?: 'none' | 'strip' | 'mosaic' | 'tour'
 }
@@ -76,6 +78,7 @@ export function VenueDesignEditorial({
   venueAdminConfig = null,
   initialAvailability,
   initialPublishedThrough,
+  requestSchedule = null,
   faqStyle = 'none',
   bottomGallery = 'none',
 }: VenueDesignEditorialProps) {
@@ -163,7 +166,7 @@ export function VenueDesignEditorial({
       detail: bookingMode === 'instant_slots'
         ? 'Confirm from available slots'
         : bookingMode === 'request_to_book'
-          ? 'No published availability shown'
+          ? 'The venue confirms each request'
           : 'Host reviews your request',
       icon: fullBookingModeDisplay.icon,
     },
@@ -259,7 +262,7 @@ export function VenueDesignEditorial({
             className="bg-secondary-800/90 backdrop-blur-xl rounded-2xl border border-secondary-50/10 shadow-glass overflow-hidden"
           >
             {isRequestToBook ? (
-              <RequestToBookPanel venue={venue} venueAdminConfig={venueAdminConfig} />
+              <RequestToBookPanel venue={venue} venueAdminConfig={venueAdminConfig} schedule={requestSchedule} />
             ) : error ? (
               <div className="p-xl text-center text-muted-foreground">Availability could not be loaded</div>
             ) : loading ? (
