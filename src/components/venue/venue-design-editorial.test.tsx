@@ -664,7 +664,7 @@ describe('VenueDesignEditorial availability calendar', () => {
     fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-02-23' } })
     expect(screen.getByText("The venue isn't open on this day. Try another date.")).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Request a time' }))
-    expect(screen.getByText('Choose a start time when the venue is open')).toBeInTheDocument()
+    expect(screen.getByText('Choose another date')).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
@@ -694,6 +694,50 @@ describe('VenueDesignEditorial availability calendar', () => {
         },
       })
     })
+    expect(mockCreateBooking).not.toHaveBeenCalled()
+  })
+
+  const resumeRequest = (startTime: string, endTime: string) => {
+    window.history.replaceState({}, '', '/venue/memorial-park')
+    window.sessionStorage.setItem('play-bookings-auth-resume', JSON.stringify({
+      returnTo: '/venue/memorial-park',
+      resumeState: {
+        type: 'request-to-book',
+        venueId: 'venue-1',
+        date: '2026-02-21',
+        startTime,
+        endTime,
+        activity: 'Team practice',
+        notes: '',
+        phone: '',
+      },
+    }))
+    renderRequestVenue()
+  }
+
+  it('reopens the sheet after sign-in when the time can still be requested', async () => {
+    resumeRequest('19:00', '20:00')
+
+    expect(within(await screen.findByRole('dialog')).getByLabelText('What are you planning?')).toHaveValue('Team practice')
+  })
+
+  it('stays on the time fields after sign-in when the time is now too soon', () => {
+    resumeRequest('11:00', '12:00') // It is noon in Los Angeles
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByText("It's too late to request 11:00 AM. Choose a later time.")).toBeInTheDocument()
+  })
+
+  it('goes back to the time fields when the time passes while the sheet is open', async () => {
+    renderRequestVenue()
+    const sheet = await openSheet()
+    fillDetails(sheet)
+
+    jest.setSystemTime(new Date('2026-02-22T02:00:01.000Z')) // Just past 6 PM, the default start
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Send request' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(screen.getByText("It's too late to request 6:00 PM. Choose a later time.")).toBeInTheDocument()
     expect(mockCreateBooking).not.toHaveBeenCalled()
   })
 
