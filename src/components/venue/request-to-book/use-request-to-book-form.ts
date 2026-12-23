@@ -192,7 +192,7 @@ function getNextOpening(fromDate: string, rules: RequestRules): Opening | null {
  * The synced windows that can still be requested, each trimmed to start at the first half hour
  * that leaves enough notice.
  */
-function getRequestableWindows(rules: RequestRules): Array<OpenWindow & { date: string }> {
+export function getRequestableWindows(rules: RequestRules): Array<OpenWindow & { date: string }> {
   const submitBy = new Date(Date.now() + FORM_FILL_MARGIN_MS)
   const dates = Array.from(new Set(rules.schedule?.windows.map(({ date }) => date)))
   return dates.flatMap((date) => getOpenWindows(date, rules).flatMap(({ open, close }) => {
