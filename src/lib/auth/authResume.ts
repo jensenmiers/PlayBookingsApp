@@ -37,6 +37,7 @@ export interface RequestToBookResumeState {
 export type AuthResumeState = CreateBookingFormResumeState | SlotBookingResumeState | RequestToBookResumeState
 
 interface StoredAuthResumeState {
+  savedAt?: number
   returnTo: string
   resumeState: AuthResumeState
 }
@@ -138,6 +139,7 @@ function parseStoredAuthResumeState(rawValue: string | null): StoredAuthResumeSt
     }
 
     return {
+      savedAt: typeof parsed.savedAt === 'number' ? parsed.savedAt : undefined,
       returnTo: parsed.returnTo,
       resumeState: parsed.resumeState,
     }
@@ -174,7 +176,7 @@ export function persistAuthResumeState(payload: StoredAuthResumeState): void {
     return
   }
 
-  window.sessionStorage.setItem(AUTH_RESUME_STORAGE_KEY, JSON.stringify(payload))
+  window.sessionStorage.setItem(AUTH_RESUME_STORAGE_KEY, JSON.stringify({ ...payload, savedAt: Date.now() }))
 }
 
 export function clearAuthResumeState(): void {
@@ -183,6 +185,18 @@ export function clearAuthResumeState(): void {
   }
 
   window.sessionStorage.removeItem(AUTH_RESUME_STORAGE_KEY)
+}
+
+// Where to send a renter whose sign-in finished elsewhere. Only for as long as an OAuth state lasts;
+// the venue page itself restores the draft at any age.
+export function pendingRequestReturnTo(): string | null {
+  const stored = getStoredAuthResumeState()
+  if (stored?.resumeState.type !== 'request-to-book' || !stored.savedAt) return null
+  const age = Date.now() - stored.savedAt
+  if (age < 0 || age >= 10 * 60 * 1000) return null
+  const { returnTo } = stored
+  if (!/^\/venue\/[a-zA-Z0-9_-]+(?:\/request)?(?:[?#].*)?$/.test(returnTo)) return null
+  return returnTo
 }
 
 export function peekAuthResumeStateForReturnTo(returnTo: string): AuthResumeState | null {

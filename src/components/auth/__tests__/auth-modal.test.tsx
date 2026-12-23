@@ -4,6 +4,7 @@
  */
 
 import { render, screen, waitFor, fireEvent } from '@testing-library/react'
+import type { RequestToBookResumeState } from '@/lib/auth/authResume'
 import { AuthModal } from '../auth-modal'
 
 const mockCloseAuthModal = jest.fn()
@@ -15,6 +16,7 @@ let useAuthModalReturn: {
   entryMode: 'mixed' | 'login'
   returnTo: string | undefined
   resumeState:
+    | RequestToBookResumeState
     | {
         type: 'create-booking-form'
         venueId: string
@@ -112,6 +114,21 @@ describe('AuthModal', () => {
       'href',
       '/auth/login?returnTo=%2Fbook'
     )
+  })
+
+  it('saves request details before leaving the venue for email login', () => {
+    useAuthModalReturn.returnTo = '/venue/fpch'
+    useAuthModalReturn.resumeState = {
+      type: 'request-to-book', venueId: 'fpch', date: '2026-12-29',
+      startTime: '17:00', endTime: '19:00', activity: 'Team practice', notes: 'Bring pinnies', phone: '',
+    }
+    render(<AuthModal />)
+    // False: the link itself must not navigate as well.
+    expect(fireEvent.click(screen.getByRole('link', { name: /log in with email/i }))).toBe(false)
+    expect(mockPersistAuthResumeState).toHaveBeenCalledWith({
+      returnTo: '/venue/fpch', resumeState: useAuthModalReturn.resumeState,
+    })
+    expect(mockNavigateToUrl).toHaveBeenCalledWith('/auth/login?returnTo=%2Fvenue%2Ffpch')
   })
 
   it('renders mixed account entry with separate create-account and login email links', () => {
