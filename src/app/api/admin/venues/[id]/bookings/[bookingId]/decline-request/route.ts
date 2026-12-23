@@ -40,6 +40,10 @@ export async function POST(request: Request, context: RouteContext): Promise<Res
       throw badRequest('Reason must be 500 characters or fewer')
     }
 
+    if (!parsed.data.cancelConfirmed && !parsed.data.category) {
+      throw badRequest('Decline category is required')
+    }
+
     const result = await new BookingRequestService().decline({
       venueId,
       bookingId,

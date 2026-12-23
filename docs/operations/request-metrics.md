@@ -65,7 +65,10 @@ select w.week as week_starting,
        count(*) filter (where s.miss) as declined_time,
        count(*) filter (where s.decision = 'declined' and not s.miss) as declined_other,
        count(*) filter (where s.status = 'pending') as still_waiting,
-       count(*) filter (where s.decision is null and s.status = 'cancelled') as withdrawn_by_renter,
+       count(*) filter (where s.decision is null and s.status = 'cancelled'
+                         and not s.venue_cancelled) as unclassified_cancellations,
+       count(*) filter (where s.decision is null and (s.status = 'confirmed' or s.venue_cancelled))
+         as unmatched_confirmations,
        count(*) filter (where s.venue_cancelled) as cancelled_by_venue
 from weeks w
 left join scored s on s.week = w.week
@@ -88,17 +91,27 @@ At a few requests a week, one request moves the percentages a lot.
   about the time. Declines from before the picker existed have no choice saved and count as misses.
 - **Blank cells**: nothing to measure that week yet, such as no answers.
 
+## Check for missing answers
+
+A booking can change status even if the audit entry fails. Check these counts before using
+the median and accuracy. Both calculations exclude requests without a recorded answer.
+
+- `unclassified_cancellations` counts cancelled requests with no recorded answer or venue
+  cancellation. A missing decline entry looks the same as a renter withdrawal.
+- `unmatched_confirmations` counts confirmed bookings with no recorded answer, including
+  those later cancelled through Super Admin. Those also count in `cancelled_by_venue`.
+
 ## Venue cancellations are separate
 
 `cancelled_by_venue` counts bookings the church confirmed and then took back (**Cancel booking** in
-Super Admin). It is not a decline: the booking still counts as `confirmed`, and it changes neither
+Super Admin). It is not a decline: a recorded confirmation still counts as `confirmed`, and it changes neither
 accuracy nor answer time.
 
 ## Answer from the Super Admin Bookings tab
 
 The query only recognizes answers and cancellations made on that tab. If an admin or the venue owner
-cancels from My Bookings instead, it shows up as `withdrawn_by_renter`, or not at all for a confirmed
-booking. The tab also only offers Confirm and Decline before the requested time, so a request that
+cancels from My Bookings instead, the query cannot identify who cancelled it.
+The tab also only offers Confirm and Decline before the requested time, so a request that
 passes unanswered stays in `still_waiting` and never reaches the median or accuracy.
 
 ## Excluding test requests
@@ -120,6 +133,6 @@ requests**. `booking_request_submitted` is sent from the browser, so ad blockers
 
 ## Where the data lives
 
-Each answer is one `audit_logs` row for the booking. Its `new_values` holds `request_decision`
+Each recorded answer is one `audit_logs` row for the booking. Its `new_values` holds `request_decision`
 (`confirmed`, `declined` or `cancelled_by_venue`), plus `answer_minutes` and `decline_category` where
 they apply. Older answers have no `answer_minutes`, so the query works it out from the timestamps.

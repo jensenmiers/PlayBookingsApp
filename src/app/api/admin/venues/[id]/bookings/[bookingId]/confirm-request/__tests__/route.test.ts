@@ -90,13 +90,14 @@ describe('booking request decision routes', () => {
   it('declines with an optional reason', async () => {
     mockDecline.mockResolvedValue({ booking: { id: 'booking-1', status: 'cancelled' }, emailSent: true })
 
-    const response = await declinePOST(post({ reason: '  Church event  ' }), context)
+    const response = await declinePOST(post({ category: 'other', reason: '  Church event  ' }), context)
 
     expect(response.status).toBe(200)
     expect(mockDecline).toHaveBeenCalledWith({
       venueId: 'venue-1',
       bookingId: 'booking-1',
       adminUserId: 'admin-1',
+      category: 'other',
       reason: 'Church event',
     })
   })
@@ -163,14 +164,17 @@ describe('booking request decision routes', () => {
     expect(mockDecline).not.toHaveBeenCalled()
   })
 
-  it('declines without a body', async () => {
-    mockDecline.mockResolvedValue({ booking: { id: 'booking-1', status: 'cancelled' }, emailSent: true })
+  it.each([undefined, { reason: 'Duplicate' }, { cancelConfirmed: false }])(
+    'rejects a decline without a category (%j)',
+    async body => {
+      const response = await declinePOST(post(body), context)
 
-    const response = await declinePOST(post(), context)
-
-    expect(response.status).toBe(200)
-    expect(mockDecline).toHaveBeenCalledWith(expect.objectContaining({ reason: undefined }))
-  })
+      expect(response.status).toBe(400)
+      expect((await response.json()).error.message).toBe('Decline category is required')
+      expect(mockDecline).not.toHaveBeenCalled()
+      expect(mockCapture).not.toHaveBeenCalled()
+    }
+  )
 
   it('rejects a reason over 500 characters and a body that is not JSON', async () => {
     expect((await declinePOST(post({ reason: 'x'.repeat(501) }), context)).status).toBe(400)
