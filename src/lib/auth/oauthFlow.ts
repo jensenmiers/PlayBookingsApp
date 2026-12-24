@@ -11,7 +11,8 @@ export function sanitizeReturnTo(returnTo: string | null | undefined): string {
     return DEFAULT_REDIRECT_RETURN_TO
   }
 
-  if (returnTo.startsWith('/') && !returnTo.startsWith('//')) {
+  // Browsers read "\" as "/" and drop tabs and newlines, so "/\evil.com" and "/<tab>/evil.com" mean "//evil.com".
+  if (/^\/(?![\t\n\r]*[/\\])/.test(returnTo)) {
     return returnTo
   }
 
