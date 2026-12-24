@@ -1,5 +1,6 @@
 import { isPastBookingStart } from '@/utils/dateHelpers'
 import { resolveVenueBookingMode } from '@/lib/booking-mode'
+import type { PaymentWait } from '@/hooks/useBookings'
 import type { Booking, Venue } from '@/types'
 
 type BookingTicketVenue = Pick<Venue, 'instant_booking' | 'booking_mode' | 'insurance_required'>
@@ -18,7 +19,11 @@ export interface TicketState {
   statusVariant: 'pending' | 'pending-insurance' | 'confirmed' | 'cancelled' | 'completed'
 }
 
-export function getTicketState(booking: Booking, venue: BookingTicketVenue | null): TicketState {
+export function getTicketState(
+  booking: Booking,
+  venue: BookingTicketVenue | null,
+  paymentWait: PaymentWait = null
+): TicketState {
   const isPast = isPastBookingStart(booking.date, booking.start_time)
   const insuranceGated = booking.insurance_required && !booking.insurance_approved && booking.status === 'pending'
   const isRequestToBookVenue = venue !== null && resolveVenueBookingMode(venue) === 'request_to_book'
@@ -92,6 +97,24 @@ export function getTicketState(booking: Booking, venue: BookingTicketVenue | nul
       statusDescription = 'This booking has been completed'
       statusVariant = 'completed'
       break
+  }
+
+  if (paymentWait) {
+    return {
+      canPay: false,
+      // Until the webhook records the payment, cancelling would not refund it.
+      canCancel: false,
+      isPast,
+      insuranceGated: false,
+      primaryAction: null,
+      showAmount: 'subdued',
+      amountSuffix: 'paid',
+      statusLabel: 'Payment received',
+      statusDescription: paymentWait === 'checking'
+        ? 'Confirming your booking...'
+        : "Confirmation is taking longer than usual. We'll email you when it's done.",
+      statusVariant: 'pending',
+    }
   }
 
   return {
