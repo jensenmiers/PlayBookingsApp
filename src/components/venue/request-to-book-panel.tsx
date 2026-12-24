@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
@@ -49,6 +49,7 @@ export function RequestToBookPanel({
   const router = useRouter()
   const pathname = usePathname()
   const [sheetOpen, setSheetOpen] = useState(false)
+  const sheetRef = useRef<HTMLDivElement>(null)
 
   // A renter who signed in from the sheet comes back to it, filled in.
   const reopenSheetOnPhone = useCallback(() => {
@@ -96,7 +97,16 @@ export function RequestToBookPanel({
       </div>
 
       <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
-        <SheetContent side="bottom" className="max-h-[90dvh] overflow-y-auto rounded-t-2xl">
+        <SheetContent
+          side="bottom"
+          className="max-h-[90dvh] overflow-y-auto rounded-t-2xl outline-none"
+          onOpenAutoFocus={(event) => {
+            // Focusing the first field opens its list of activities on iPhones, so focus the sheet itself.
+            event.preventDefault()
+            sheetRef.current?.focus()
+          }}
+          ref={sheetRef}
+        >
           {form.submitted ? (
             <div className="p-xl">
               <SheetTitle className="sr-only">Request sent</SheetTitle>

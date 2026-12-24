@@ -20,7 +20,8 @@ const labelClassName = 'text-xs font-medium text-secondary-50/70'
 const fieldClassName = 'box-border block w-full min-w-0 max-w-full appearance-none overflow-hidden'
 const fieldWrapperClassName = 'relative w-full min-w-0 max-w-full overflow-hidden rounded-lg'
 const selectClassName = 'flex h-11 w-full min-w-0 rounded-lg border border-secondary-50/10 bg-secondary-800 px-l text-base text-secondary-50 shadow-xs outline-none transition-[color,box-shadow] focus-visible:border-primary-400 focus-visible:ring-[3px] focus-visible:ring-primary-400/30 md:text-sm'
-const textareaClassName = 'flex w-full resize-none rounded-xl border border-input bg-secondary-800/80 px-l py-s text-sm text-secondary-50 shadow-xs outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-ring/40 focus-visible:ring-[3px]'
+// iPhones zoom in on fields with text smaller than 16px (text-base).
+const textareaClassName = 'flex w-full resize-none rounded-xl border border-input bg-secondary-800/80 px-l py-s text-base md:text-sm text-secondary-50 shadow-xs outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-ring/40 focus-visible:ring-[3px]'
 
 function formatShortDate(date: string): string {
   const [year, month, day] = date.split('-').map(Number)
