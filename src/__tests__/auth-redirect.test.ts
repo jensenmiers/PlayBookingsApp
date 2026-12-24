@@ -26,6 +26,21 @@ describe('sanitizeReturnTo', () => {
     it('rejects HTTP protocol URL', () => {
       expect(sanitizeReturnTo('http://evil.com')).toBe('/search')
     })
+
+    // Browsers read "\" as "/" and drop tabs and newlines, so these all resolve to https://evil.com/
+    it.each([
+      '/\\evil.com',
+      '/\\/evil.com',
+      '/\\\\evil.com',
+      '/\t/evil.com',
+      '/\n/evil.com',
+      '/\r/evil.com',
+      '/\t\\evil.com',
+      '/\r\n\t//evil.com',
+    ])('rejects %j, which browsers resolve off-site', (returnTo) => {
+      expect(new URL(returnTo, 'https://app.test').origin).toBe('https://evil.com')
+      expect(sanitizeReturnTo(returnTo)).toBe('/search')
+    })
   })
 
   describe('edge cases', () => {
@@ -37,6 +52,17 @@ describe('sanitizeReturnTo', () => {
 
     it('accepts path with hash', () => {
       expect(sanitizeReturnTo('/book#section')).toBe('/book#section')
+    })
+
+    it.each([
+      '/',
+      '/venue/x/request?date=2026-12-30&start=16%3A00&end=18%3A00',
+      '/venue/x/request?date=2026-12-30&start=16%3A00&end=18%3A00#details',
+      '/search?next=//evil.com',
+      '/search?q=a\\b',
+    ])('returns same-origin path %j unchanged', (returnTo) => {
+      expect(new URL(returnTo, 'https://app.test').origin).toBe('https://app.test')
+      expect(sanitizeReturnTo(returnTo)).toBe(returnTo)
     })
   })
 })
