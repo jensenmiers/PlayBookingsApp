@@ -88,6 +88,7 @@ export function useBooking(id: string | null) {
     loading: true,
     error: null,
   })
+  const [fetchCount, setFetchCount] = useState(0)
 
   useEffect(() => {
     if (!id) {
@@ -105,9 +106,11 @@ export function useBooking(id: string | null) {
         const message = error instanceof Error ? error.message : 'Failed to fetch booking'
         setState({ data: null, loading: false, error: message })
       })
-  }, [id])
+  }, [id, fetchCount])
 
-  return state
+  const refetch = useCallback(() => setFetchCount((count) => count + 1), [])
+
+  return { ...state, refetch }
 }
 
 /**
