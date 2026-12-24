@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import type { ComputedAvailabilitySlot } from '@/hooks/useVenues'
 import {
   clearAuthResumeState,
@@ -83,7 +83,14 @@ export function useRequestToBookAuthResume(args: {
   venueId: string
   onResume: (resumeState: RequestToBookResumeState) => void
 }) {
+  const hasChecked = useRef(false)
+
   useEffect(() => {
+    // Only a page load can be a return from sign-in. Checking on later renders would use up the
+    // request while this page is still leaving for the sign-in provider.
+    if (hasChecked.current) return
+    hasChecked.current = true
+
     const currentReturnTo = getCurrentRelativeUrl()
     const resumeState = peekAuthResumeStateForReturnTo(currentReturnTo)
     if (!resumeState || resumeState.type !== 'request-to-book' || resumeState.venueId !== args.venueId) {

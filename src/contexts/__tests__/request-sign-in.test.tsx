@@ -1,15 +1,16 @@
 import { StrictMode } from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { AuthModalProvider } from '../AuthModalContext'
+import { AuthModal } from '@/components/auth/auth-modal'
 import { persistAuthResumeState, type RequestToBookResumeState } from '@/lib/auth/authResume'
 import { RequestToBookPanel } from '@/components/venue/request-to-book-panel'
 import { RequestToBookPage } from '@/components/venue/request-to-book/request-to-book-page'
 import type { Venue } from '@/types'
-import { replaceUrl } from '@/lib/auth/clientNavigation'
+import { navigateToUrl, replaceUrl } from '@/lib/auth/clientNavigation'
 
 let mockAuth = { user: null as null | { id: string }, loading: true }
 jest.mock('@/hooks/useCurrentUser', () => ({ useCurrentUser: () => mockAuth }))
-jest.mock('@/lib/auth/clientNavigation', () => ({ replaceUrl: jest.fn() }))
+jest.mock('@/lib/auth/clientNavigation', () => ({ navigateToUrl: jest.fn(), replaceUrl: jest.fn() }))
 
 const draft: RequestToBookResumeState = {
   type: 'request-to-book', venueId: 'fpch', date: '2026-12-29',
@@ -64,6 +65,31 @@ it.each([desktop, venue])('restores the complete draft once after sign-in lands 
   )
   if (returnTo === venue) expect(screen.getByRole('dialog')).toBeVisible()
   expectDraft()
+})
+
+it.each([desktop, venue])('keeps the draft when %s redraws while Google is loading', async returnTo => {
+  history.replaceState(null, '', returnTo)
+  mockAuth = { user: null, loading: false }
+  // A new element each time, so every rerender reaches the form as the venue page's clock does.
+  const page = () => (
+    <AuthModalProvider>
+      {returnTo === desktop
+        ? <RequestToBookPage venue={fpch} venueSlug="first-presbyterian-church-of-hollywood" />
+        : <RequestToBookPanel venue={fpch} />}
+      <AuthModal />
+    </AuthModalProvider>
+  )
+  const { rerender } = render(page())
+  if (returnTo === venue) fireEvent.click(screen.getByRole('button', { name: 'Request a time' }))
+  fireEvent.change(screen.getByLabelText('What are you planning?'), { target: { value: draft.activity } })
+  fireEvent.click(screen.getByRole('button', { name: 'Send request' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Continue with Google' }))
+  expect(navigateToUrl).toHaveBeenCalled()
+
+  rerender(page())
+  expect(JSON.parse(sessionStorage.getItem('play-bookings-auth-resume') ?? 'null')).toMatchObject({
+    returnTo, resumeState: { type: 'request-to-book', activity: draft.activity },
+  })
 })
 
 it('preserves the draft while signing in by email', () => {
