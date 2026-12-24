@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { usePostHog } from 'posthog-js/react'
 import { useAuthModal } from '@/contexts/AuthModalContext'
 import { useCreateBooking } from '@/hooks/useBookings'
@@ -9,6 +9,7 @@ import { useRequestToBookAuthResume } from '@/lib/auth/useAuthResume'
 import type { RequestToBookResumeState } from '@/lib/auth/authResume'
 import { getBookingPolicyViolation, normalizeVenueAdminConfig } from '@/lib/venueAdminConfig'
 import { getMinimumAdvanceDate } from '@/lib/venuePlanning'
+import { clearRequestDraft, readRequestDraft, saveRequestDraft } from '@/lib/requestDraft'
 import {
   addDaysToDateString,
   formatTime,
@@ -38,6 +39,8 @@ export interface RequestTimeValues {
 
 export const REQUEST_ACTIVITY_OPTIONS = ['Pickup run', 'Team practice', 'Private training', 'Event or party'] as const
 export const OTHER_ACTIVITY = 'Other'
+
+const isListedActivity = (value: string) => (REQUEST_ACTIVITY_OPTIONS as readonly string[]).includes(value)
 
 const DEFAULT_START_TIME = '18:00'
 const DEFAULT_DATE_SEARCH_DAYS = 14
@@ -315,17 +318,53 @@ export function useRequestToBookForm({
     phone: phone.trim(),
   })
 
+  // Saved as the renter types. An effect watching these fields would save the empty form before it is restored.
+  const changeActivityChoice = (value: string) => {
+    setActivityChoice(value)
+    saveRequestDraft(venue.id, { activityChoice: value })
+  }
+
+  const changeActivityOther = (value: string) => {
+    setActivityOther(value)
+    saveRequestDraft(venue.id, { activityOther: value })
+  }
+
+  const changeNotes = (value: string) => {
+    setNotes(value)
+    saveRequestDraft(venue.id, { notes: value })
+  }
+
+  const changePhone = (value: string) => {
+    setPhoneInput(value)
+    saveRequestDraft(venue.id, { phone: value })
+  }
+
+  // Runs after mount to match the server's HTML, and before the sign-in restore below so that one wins.
+  useEffect(() => {
+    const draft = readRequestDraft(venue.id)
+    if (draft.activityChoice && (isListedActivity(draft.activityChoice) || draft.activityChoice === OTHER_ACTIVITY)) {
+      setActivityChoice(draft.activityChoice)
+    }
+    if (draft.activityOther) setActivityOther(draft.activityOther)
+    if (draft.notes) setNotes(draft.notes)
+    if (draft.phone) setPhoneInput(draft.phone)
+  }, [venue.id])
+
   const handleResumeRequest = useCallback((state: RequestToBookResumeState) => {
     setDate(state.date)
     setStartTime(state.startTime)
     setEndTime(state.endTime)
-    if ((REQUEST_ACTIVITY_OPTIONS as readonly string[]).includes(state.activity)) {
+    if (isListedActivity(state.activity)) {
       setActivityChoice(state.activity)
+      saveRequestDraft(venue.id, { activityChoice: state.activity })
     } else if (state.activity) {
       setActivityChoice(OTHER_ACTIVITY)
       setActivityOther(state.activity)
+      saveRequestDraft(venue.id, { activityChoice: OTHER_ACTIVITY, activityOther: state.activity })
     }
     setNotes(state.notes)
+    // The phone is left out: it can be the one from the profile.
+    saveRequestDraft(venue.id, { notes: state.notes })
     if (state.phone) setPhoneInput(state.phone)
     setError(null)
     // A time that is now too soon has to be changed first, so stay on the time fields.
@@ -459,6 +498,7 @@ export function useRequestToBookForm({
 
     if (!result.data) return false
 
+    clearRequestDraft()
     posthog.capture('booking_request_submitted', {
       venue_id: venue.id,
       activity,
@@ -492,14 +532,14 @@ export function useRequestToBookForm({
     nextOpening,
     applyNextOpening,
     activityChoice,
-    setActivityChoice,
+    setActivityChoice: changeActivityChoice,
     activityOther,
-    setActivityOther,
+    setActivityOther: changeActivityOther,
     activity,
     notes,
-    setNotes,
+    setNotes: changeNotes,
     phone,
-    setPhoneInput,
+    setPhoneInput: changePhone,
     hours,
     estimatedTotal,
     error,

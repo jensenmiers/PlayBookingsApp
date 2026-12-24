@@ -1,3 +1,4 @@
+import { StrictMode } from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { AuthModalProvider } from '../AuthModalContext'
 import { persistAuthResumeState, type RequestToBookResumeState } from '@/lib/auth/authResume'
@@ -97,6 +98,44 @@ it('drops the draft when signing in for another page', () => {
   mockAuth = { user: null, loading: false }
   render(<AuthModalProvider>{null}</AuthModalProvider>)
   expect(sessionStorage.getItem('play-bookings-auth-resume')).toBeNull()
+})
+
+it('restores the request from sign-in over older saved details, and keeps it after a reload', () => {
+  sessionStorage.setItem('play-bookings-request-draft', JSON.stringify({
+    venueId: 'fpch', activityChoice: 'Pickup run', notes: 'Older message',
+  }))
+  persistAuthResumeState({ returnTo: desktop, resumeState: draft })
+  history.replaceState(null, '', desktop)
+  mockAuth = { user: { id: 'renter' }, loading: false }
+  const page = (
+    <StrictMode>
+      <AuthModalProvider>
+        <RequestToBookPage
+          venue={fpch}
+          venueSlug="fpch"
+          initial={{ date: draft.date, startTime: draft.startTime, endTime: draft.endTime }}
+        />
+      </AuthModalProvider>
+    </StrictMode>
+  )
+  const { unmount } = render(page)
+  expectDraft()
+  unmount()
+  render(page)
+  expectDraft()
+})
+
+it('still shows a working form when the browser blocks storage', () => {
+  const blocked = jest.spyOn(window, 'sessionStorage', 'get').mockImplementation(() => {
+    throw new Error('SecurityError')
+  })
+  try {
+    render(<AuthModalProvider><RequestToBookPage venue={fpch} venueSlug="fpch" /></AuthModalProvider>)
+    fireEvent.change(screen.getByLabelText('Message to host (optional)'), { target: { value: 'Ten players' } })
+    expect(screen.getByLabelText('Message to host (optional)')).toHaveValue('Ten players')
+  } finally {
+    blocked.mockRestore()
+  }
 })
 
 describe('with the synced schedule', () => {

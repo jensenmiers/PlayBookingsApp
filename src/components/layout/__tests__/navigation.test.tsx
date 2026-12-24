@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { Navigation } from '../navigation'
 
@@ -55,6 +55,11 @@ jest.mock('@/contexts/AuthModalContext', () => ({
 
 jest.mock('@/components/ui/use-toast', () => ({
   toast: (args: unknown) => mockToast(args),
+}))
+
+const mockSignOut = jest.fn()
+jest.mock('@/lib/supabase/client', () => ({
+  createClient: () => ({ auth: { signOut: mockSignOut } }),
 }))
 
 describe('Navigation', () => {
@@ -239,5 +244,22 @@ describe('Navigation', () => {
     fireEvent.click(screen.getByRole('button', { name: /renter user/i }))
 
     expect(screen.getByRole('link', { name: 'Profile' })).toHaveAttribute('href', '/profile')
+  })
+
+  it('forgets saved request details when signing out', async () => {
+    mockUseCurrentUser.mockReturnValue({
+      user: { id: 'renter-1', email: 'renter@example.com', first_name: 'Renter', last_name: 'User' },
+      loading: false,
+      error: null,
+    })
+    window.sessionStorage.setItem('play-bookings-request-draft', JSON.stringify({ venueId: 'venue-1', phone: '323-555-0199' }))
+    render(<Navigation />)
+
+    fireEvent.click(screen.getByRole('button', { name: /renter user/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Log Out' }))
+
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/'))
+    expect(mockSignOut).toHaveBeenCalledTimes(1)
+    expect(window.sessionStorage.getItem('play-bookings-request-draft')).toBeNull()
   })
 })

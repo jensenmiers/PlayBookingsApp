@@ -1,3 +1,4 @@
+import { StrictMode } from 'react'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { RequestToBookResumeState } from '@/lib/auth/authResume'
 import type { RequestSchedule } from '@/services/requestWindowService'
@@ -43,6 +44,7 @@ const venue = {
 
 describe('RequestToBookPage (desktop)', () => {
   beforeEach(() => {
+    window.sessionStorage.clear()
     jest.useFakeTimers()
     jest.setSystemTime(new Date('2026-11-22T20:00:00.000Z'))
     mockCreateBooking.mockReset()
@@ -882,5 +884,142 @@ describe('RequestToBookPage (desktop)', () => {
       }))
     })
     expect(await screen.findByText("Request sent. You're not booked yet.")).toBeInTheDocument()
+  })
+
+  describe('details kept after a reload', () => {
+    const DRAFT_KEY = 'play-bookings-request-draft'
+    const open = (props: Partial<Parameters<typeof RequestToBookPage>[0]> = {}) => render(
+      <StrictMode>
+        <RequestToBookPage
+          venue={venue}
+          venueSlug="church"
+          initial={{ date: '2026-11-28', startTime: '09:00', endTime: '11:00' }}
+          {...props}
+        />
+      </StrictMode>
+    )
+    const type = (label: string, value: string) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } })
+    const typeDetails = () => {
+      type('What are you planning?', 'Other')
+      type('Describe your plans', 'Volleyball practice')
+      type('Message to host (optional)', 'Ten players')
+      type('Phone', '323-555-0199')
+    }
+    const expectDetails = () => {
+      expect(screen.getByLabelText('What are you planning?')).toHaveValue('Other')
+      expect(screen.getByLabelText('Describe your plans')).toHaveValue('Volleyball practice')
+      expect(screen.getByLabelText('Message to host (optional)')).toHaveValue('Ten players')
+      expect(screen.getByLabelText('Phone')).toHaveValue('323-555-0199')
+    }
+    const expectEmptyDetails = () => {
+      expect(screen.getByLabelText('What are you planning?')).toHaveValue('')
+      expect(screen.getByLabelText('Message to host (optional)')).toHaveValue('')
+      expect(screen.getByLabelText('Phone')).toHaveValue('323-555-0111')
+    }
+
+    it('restores what was typed, every time the page reloads', () => {
+      const page = open()
+      typeDetails()
+      page.unmount()
+
+      // Opening the page saves nothing, so an untouched visit cannot empty the draft.
+      const saved = window.sessionStorage.getItem(DRAFT_KEY)
+      open().unmount()
+      expect(window.sessionStorage.getItem(DRAFT_KEY)).toBe(saved)
+
+      open()
+      expectDetails()
+    })
+
+    it('saves nothing until the renter types', () => {
+      open()
+
+      expect(window.sessionStorage.getItem(DRAFT_KEY)).toBeNull()
+    })
+
+    it('keeps the date and times of the link that was opened', () => {
+      const page = open()
+      typeDetails()
+      page.unmount()
+      open({ initial: { date: '2026-12-05', startTime: '14:00', endTime: '15:00' } })
+
+      expectRequest('2026-12-05', '14:00', '15:00')
+      expectDetails()
+    })
+
+    it('forgets the details once the request is sent', async () => {
+      const page = open()
+      typeDetails()
+      fireEvent.click(screen.getByRole('button', { name: 'Send request' }))
+      await screen.findByText("Request sent. You're not booked yet.")
+      expect(window.sessionStorage.getItem(DRAFT_KEY)).toBeNull()
+
+      page.unmount()
+      open()
+      expectEmptyDetails()
+    })
+
+    it('keeps the details when sending fails', async () => {
+      mockCreateBooking.mockResolvedValue({ data: null, error: 'Something went wrong' })
+      const page = open()
+      typeDetails()
+      fireEvent.click(screen.getByRole('button', { name: 'Send request' }))
+      await screen.findByText('Something went wrong')
+
+      page.unmount()
+      open()
+      expectDetails()
+    })
+
+    it('ignores details typed for another venue', () => {
+      const page = open({ venue: { ...venue, id: 'venue-2' } })
+      typeDetails()
+      page.unmount()
+
+      open()
+      expectEmptyDetails()
+    })
+
+    it.each([
+      ['text that is not JSON', '{'],
+      ['an empty value', 'null'],
+      ['a field of the wrong type', JSON.stringify({ venueId: 'venue-1', notes: 5, phone: '323-555-0199' })],
+      ['an activity that is no longer offered', JSON.stringify({ venueId: 'venue-1', activityChoice: 'Bingo' })],
+    ])('ignores a saved draft with %s', (_, saved) => {
+      window.sessionStorage.setItem(DRAFT_KEY, saved)
+      open()
+
+      expectEmptyDetails()
+    })
+
+    it('never saves the phone from the profile', () => {
+      open()
+      const { onResume } = mockUseAuthResume.mock.lastCall[0] as { onResume: (state: RequestToBookResumeState) => void }
+      // A request resumed after sign-in carries the profile phone.
+      act(() => onResume({
+        type: 'request-to-book', venueId: 'venue-1', date: '2026-11-28', startTime: '09:00', endTime: '11:00',
+        activity: 'Team practice', notes: 'Ten players', phone: '323-555-0111',
+      }))
+      type('Message to host (optional)', 'Twelve players')
+
+      expect(window.sessionStorage.getItem(DRAFT_KEY)).toContain('Twelve players')
+      expect(window.sessionStorage.getItem(DRAFT_KEY)).not.toContain('323-555-0111')
+    })
+
+    it('still works when the browser blocks storage', async () => {
+      const blocked = jest.spyOn(window, 'sessionStorage', 'get').mockImplementation(() => {
+        throw new Error('SecurityError')
+      })
+      try {
+        open()
+        typeDetails()
+        expectDetails()
+        fireEvent.click(screen.getByRole('button', { name: 'Send request' }))
+        expect(await screen.findByText("Request sent. You're not booked yet.")).toBeInTheDocument()
+      } finally {
+        blocked.mockRestore()
+      }
+    })
   })
 })
