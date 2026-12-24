@@ -13,6 +13,7 @@ import {
   HOST_ONBOARDING_UNAVAILABLE_TITLE,
 } from '@/lib/hostOnboarding'
 import { isSuperAdminEmail } from '@/lib/superAdmin'
+import { clearRequestsOnSignOut } from '@/lib/requestDraft'
 import { useState, useRef, useEffect } from 'react'
 
 export function Navigation() {
@@ -56,6 +57,7 @@ export function Navigation() {
   }, [dropdownOpen, guestDropdownOpen])
 
   const handleSignOut = async () => {
+    clearRequestsOnSignOut()
     const supabase = createClient()
     await supabase.auth.signOut()
     setDropdownOpen(false)

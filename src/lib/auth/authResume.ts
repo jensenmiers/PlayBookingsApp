@@ -153,13 +153,18 @@ function getStoredAuthResumeState(): StoredAuthResumeState | null {
     return null
   }
 
-  const parsed = parseStoredAuthResumeState(window.sessionStorage.getItem(AUTH_RESUME_STORAGE_KEY))
-  if (!parsed) {
-    window.sessionStorage.removeItem(AUTH_RESUME_STORAGE_KEY)
+  try {
+    const parsed = parseStoredAuthResumeState(window.sessionStorage.getItem(AUTH_RESUME_STORAGE_KEY))
+    if (!parsed) {
+      window.sessionStorage.removeItem(AUTH_RESUME_STORAGE_KEY)
+      return null
+    }
+
+    return parsed
+  } catch {
+    // The browser blocks storage, so nothing was saved.
     return null
   }
-
-  return parsed
 }
 
 export function getCurrentRelativeUrl(): string {
@@ -185,6 +190,12 @@ export function clearAuthResumeState(): void {
   }
 
   window.sessionStorage.removeItem(AUTH_RESUME_STORAGE_KEY)
+}
+
+export function clearRequestToBookResumeState(): void {
+  if (getStoredAuthResumeState()?.resumeState.type === 'request-to-book') {
+    clearAuthResumeState()
+  }
 }
 
 // Where to send a renter whose sign-in finished elsewhere. Only for as long as an OAuth state lasts;

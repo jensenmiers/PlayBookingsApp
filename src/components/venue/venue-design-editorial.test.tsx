@@ -342,6 +342,7 @@ describe('VenueDesignEditorial availability calendar', () => {
   })
   beforeEach(() => {
     jest.clearAllMocks()
+    window.sessionStorage.clear()
     jest.useFakeTimers()
     jest.setSystemTime(new Date('2026-02-21T20:00:00.000Z'))
     mockCreateBooking.mockResolvedValue({ data: { id: 'booking-1' }, error: null })
@@ -634,6 +635,25 @@ describe('VenueDesignEditorial availability calendar', () => {
     })
     expect(await screen.findByText("Request sent. You're not booked yet.")).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'View my requests' })).toHaveAttribute('href', '/my-bookings')
+  })
+
+  it('on phones, keeps the details after a reload without reopening the sheet', async () => {
+    const page = renderRequestVenue()
+    const sheet = await openSheet()
+    fireEvent.change(within(sheet).getByLabelText('What are you planning?'), { target: { value: 'Other' } })
+    fireEvent.change(within(sheet).getByLabelText('Describe your plans'), { target: { value: 'Volleyball practice' } })
+    fireEvent.change(within(sheet).getByLabelText('Message to host (optional)'), { target: { value: 'Ten players' } })
+    fireEvent.change(within(sheet).getByLabelText('Phone'), { target: { value: '323-555-0100' } })
+    page.unmount()
+
+    renderRequestVenue()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+    const reopened = await openSheet()
+    expect(within(reopened).getByLabelText('What are you planning?')).toHaveValue('Other')
+    expect(within(reopened).getByLabelText('Describe your plans')).toHaveValue('Volleyball practice')
+    expect(within(reopened).getByLabelText('Message to host (optional)')).toHaveValue('Ten players')
+    expect(within(reopened).getByLabelText('Phone')).toHaveValue('323-555-0100')
   })
 
   it('prefills the phone saved on the profile', async () => {

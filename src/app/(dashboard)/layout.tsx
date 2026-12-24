@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { useEffect } from 'react'
 import { useRouter, usePathname } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+import { clearRequestsOnSignOut } from '@/lib/requestDraft'
 
 import { SidebarNavigation } from '@/components/dashboard/sidebar-navigation'
 import { Navigation } from '@/components/layout/navigation'
@@ -37,6 +38,7 @@ export default function DashboardLayout({
   }, [loading, user, pathname, router])
 
   const handleSignOut = async () => {
+    clearRequestsOnSignOut()
     const supabase = createClient()
     await supabase.auth.signOut()
     router.push('/')
