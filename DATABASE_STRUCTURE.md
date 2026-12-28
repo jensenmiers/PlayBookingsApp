@@ -23,12 +23,11 @@ It is intentionally not a column-by-column reference.
 ## Automated Snapshot (Generated)
 
 <!-- AUTO-SNAPSHOT:DB:START -->
-- Generated at: 2026-12-17 (America/Los_Angeles)
-- Latest migration in repo: `20261218043647_confirm_current_paid_booking.sql` (65 total)
-- Latest migration applied in production: `confirm_current_paid_booking` (65 recorded, matching the 65 repo migrations)
+- Generated at: 2026-12-27 (America/Los_Angeles)
+- Latest migration in repo: `20261223000100_match_request_to_book_search_to_page.sql` (66 total)
 - Distinct tables referenced in app code via `.from()`: 22
 - App tables referenced in app code: `audit_logs`, `auth_oauth_states`, `availability`, `bookings`, `drop_in_template_sync_queue`, `external_availability_blocks`, `payments`, `recurring_bookings`, `regular_template_sync_queue`, `slot_instance_pricing`, `slot_instances`, `slot_interactions`, `slot_modal_content`, `slot_templates`, `users`, `venue_admin_configs`, `venue_availability_publish_states`, `venue_calendar_integrations`, `venue_calendar_oauth_states`, `venue_calendar_tokens`, `venue_media`, `venues`
-- Live key-table check: 26/26 documented tables available
+- Live key-table check: 19/19 tables available
 <!-- AUTO-SNAPSHOT:DB:END -->
 
 ## Current Model (By Domain)
