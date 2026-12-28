@@ -82,12 +82,9 @@ export class PaymentRepository {
       .from('payments')
       .select('*')
       .eq('booking_id', bookingId)
-      .single()
+      .maybeSingle()
 
     if (error) {
-      if (error.code === 'PGRST116') {
-        return null // Not found
-      }
       throw new Error(`Failed to fetch payment: ${error.message}`)
     }
 
@@ -181,6 +178,9 @@ export class PaymentRepository {
     const { error, count } = await query
     if (error) throw new Error(`Failed to record refund: ${error.message}`)
     if (count === 1) return true
+
+    // Success can bind the intent before the session-scoped update acquires the row lock.
+    if (sessionId) return this.recordRefundTotal(paymentIntentId, total)
 
     // A duplicate or older total is safe to acknowledge. A missing binding is not.
     const payment = await this.findByStripePaymentIntentId(paymentIntentId)

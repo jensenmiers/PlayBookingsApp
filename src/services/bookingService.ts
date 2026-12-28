@@ -428,6 +428,17 @@ export class BookingService {
       throw badRequest('Cannot cancel a booking that has already started')
     }
 
+    // Owner cancellations always qualify for a renter refund. Other
+    // cancellations follow the existing refund window.
+    const shouldRefund = isOwnerInitiated || cancellationInfo.eligibleForRefund
+    const refundPayment = shouldRefund
+      ? await this.paymentService.prepareCancellationRefund(bookingId)
+      : null
+
+    // Keep Cancel available if Stripe cannot accept the refund. The intent
+    // idempotency key also covers a retry if the booking update fails.
+    const refundResult = refundPayment ? await this.paymentService.processRefund(refundPayment) : null
+
     // Update booking status
     const oldValues = { ...booking }
     const updated = await this.bookingRepo.update(bookingId, { status: 'cancelled' })
@@ -445,18 +456,7 @@ export class BookingService {
       await this.emailRequestCancellation(booking)
     }
 
-    // Process refund if applicable
-    let refundResult: { refundId: string; amount: number } | null = null
-    
-    // Owner cancellation always gets full refund, renter only if within 48-hour window
-    const shouldRefund = isOwnerInitiated || cancellationInfo.eligibleForRefund
-    
-    if (shouldRefund) {
-      const refund = await this.paymentService.processRefund(bookingId)
-      if (refund) {
-        refundResult = { refundId: refund.refundId, amount: refund.amount }
-      }
-    }
+    if (refundPayment) await this.paymentService.recordCancellationRefund(refundPayment)
 
     return {
       booking: updated,

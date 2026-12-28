@@ -87,6 +87,27 @@ describe('PaymentRepository', () => {
     }), { count: 'exact' })
   })
 
+  it('records a Checkout refund by intent if the success webhook bound it first', async () => {
+    const query = {
+      from: jest.fn().mockReturnThis(),
+      update: jest.fn().mockReturnThis(),
+      or: jest.fn().mockReturnThis(),
+      eq: jest.fn().mockImplementation((column: string) => {
+        query.count = column === 'stripe_payment_intent_id' ? 1 : 0
+        return query
+      }),
+      is: jest.fn().mockReturnThis(),
+      count: 0,
+      error: null,
+    }
+    jest.mocked(createAdminClient).mockReturnValue(query as never)
+
+    await expect(paymentRepo.recordRefundTotal('pi_A', 100, 'cs_A')).resolves.toBe(true)
+    expect(query.eq).toHaveBeenNthCalledWith(1, 'stripe_checkout_session_id', 'cs_A')
+    expect(query.eq).toHaveBeenNthCalledWith(2, 'stripe_payment_intent_id', 'pi_A')
+    expect(query.or).toHaveBeenCalledTimes(2)
+  })
+
   describe('findByStripeSetupIntentId', () => {
     it('should return payment when found', async () => {
       const payment = createPayment({ stripe_setup_intent_id: 'seti_abc123' })
@@ -164,7 +185,7 @@ describe('PaymentRepository', () => {
         from: jest.fn().mockReturnThis(),
         select: jest.fn().mockReturnThis(),
         eq: jest.fn().mockReturnThis(),
-        single: jest.fn().mockResolvedValue({ data: payment, error: null }),
+        maybeSingle: jest.fn().mockResolvedValue({ data: payment, error: null }),
       }
       ;(createClient as jest.Mock).mockResolvedValue(mockQuery)
 
@@ -179,16 +200,27 @@ describe('PaymentRepository', () => {
         from: jest.fn().mockReturnThis(),
         select: jest.fn().mockReturnThis(),
         eq: jest.fn().mockReturnThis(),
-        single: jest.fn().mockResolvedValue({
-          data: null,
-          error: { code: 'PGRST116', message: 'Row not found' },
-        }),
+        maybeSingle: jest.fn().mockResolvedValue({ data: null, error: null }),
       }
       ;(createClient as jest.Mock).mockResolvedValue(mockQuery)
 
       const result = await paymentRepo.findByBookingId('nonexistent')
 
       expect(result).toBeNull()
+    })
+
+    it('fails closed when more than one payment matches the booking', async () => {
+      const query = {
+        from: jest.fn().mockReturnThis(),
+        select: jest.fn().mockReturnThis(),
+        eq: jest.fn().mockReturnThis(),
+        maybeSingle: jest.fn().mockResolvedValue({
+          data: null, error: { code: 'PGRST116', message: 'Multiple payments found' },
+        }),
+      }
+      jest.mocked(createClient).mockResolvedValue(query as never)
+
+      await expect(paymentRepo.findByBookingId('booking-456')).rejects.toThrow('Multiple payments found')
     })
   })
 
