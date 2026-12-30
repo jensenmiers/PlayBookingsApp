@@ -71,6 +71,7 @@ It is intentionally not a column-by-column reference.
 
 - `payments`: booking payment lifecycle (including deferred authorization/setup-intent flows). The nullable, unique `stripe_checkout_session_id` links the active Checkout session to its payment until Stripe assigns an intent. Other payment flows clear the session ID. Repeated Checkout requests reuse an open session. Early refunds can bind its intent using Stripe’s session lookup.
 - `confirm_current_paid_booking` locks the matching paid payment row before confirming a pending booking. The service role calls it from signed payment webhooks and deferred captures.
+- `booking_cancellation_refunds` tracks the Stripe refund ID and settlement status separately from a cancelled booking. Only the service role can access these records. The booking API exposes the status after authorizing booking access.
 - `insurance_documents`: booking-linked insurance verification artifacts.
 - `subscriptions`: user subscription billing metadata.
 - `messages`: user-to-user communication records.

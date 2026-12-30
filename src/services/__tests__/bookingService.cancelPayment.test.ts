@@ -5,12 +5,13 @@ import type { Booking, Payment } from '@/types'
 import { BookingService } from '../bookingService'
 import { PaymentService } from '../paymentService'
 import { BookingConfirmationEmailService } from '../bookingConfirmationEmailService'
+import { sendCancellationRefundFailureAlert } from '../cancellationRefundAlert'
 
 jest.mock('@/lib/stripe', () => ({
   stripe: {
     paymentIntents: { retrieve: jest.fn(), cancel: jest.fn() },
     checkout: { sessions: { retrieve: jest.fn(), expire: jest.fn(), list: jest.fn() } },
-    refunds: { create: jest.fn() },
+    refunds: { create: jest.fn(), list: jest.fn() },
   },
 }))
 jest.mock('@/lib/supabase/server', () => ({
@@ -27,6 +28,7 @@ jest.mock('@/repositories/paymentRepository')
 jest.mock('../auditService')
 jest.mock('../bookingRequestEmailService')
 jest.mock('../bookingConfirmationEmailService')
+jest.mock('../cancellationRefundAlert')
 
 const intentId = 'pi_current'
 const sessionId = 'cs_current'
@@ -87,11 +89,117 @@ describe('cancelling before payment confirmation', () => {
       booking: { status: 'cancelled' }, refundIssued: true, refundAmount: 100, refundId: 're_current',
     })
     expect(stripe.refunds.create).toHaveBeenCalledWith(
-      { payment_intent: intentId, reason: 'requested_by_customer' },
+      { payment_intent: intentId, reason: 'requested_by_customer', metadata: { cancellation_booking_id: 'booking-1' } },
       { idempotencyKey: `booking-cancellation:${intentId}` },
     )
     expect(payments.recordRefundTotal).toHaveBeenCalledWith(intentId, 100, checkout ? sessionId : undefined)
     expect(getPayment()).toMatchObject({ status: 'refunded', stripe_payment_intent_id: intentId })
+  })
+
+  it.each(['succeeded', 'failed'] as const)('cancels immediately and tracks a pending refund that later %s', async status => {
+    const { cancel, bookings, payments, getPayment } = setup()
+    const refund = { id: 're_current', amount: 10000, payment_intent: intentId, charge: 'ch_current',
+      metadata: { cancellation_booking_id: 'booking-1' }, status: 'pending' }
+    jest.mocked(stripe.refunds.create).mockResolvedValueOnce(refund as unknown as Awaited<ReturnType<typeof stripe.refunds.create>>)
+    await expect(cancel()).resolves.toMatchObject({
+      booking: { status: 'cancelled', cancellation_refund_status: 'pending' },
+      refundIssued: false, refundStatus: 'pending', refundId: 're_current',
+    })
+    expect(payments.trackCancellationRefund).toHaveBeenCalledWith('booking-1', 're_current', 'pending', 10000)
+    expect(getPayment().status).toBe('pending')
+    expect(sendCancellationRefundFailureAlert).not.toHaveBeenCalled()
+
+    const tracked: { booking_id: string; status: string; failure_alerted_at: string | null } = {
+      booking_id: 'booking-1', status: 'pending', failure_alerted_at: null,
+    }
+    payments.updateCancellationRefundStatus.mockImplementation(async (_bookingId, _id, nextStatus) => {
+      tracked.status = nextStatus
+      return { ...tracked, status: nextStatus }
+    })
+    payments.markCancellationRefundAlerted.mockImplementation(async () => {
+      tracked.failure_alerted_at = '2099-01-01T00:00:00Z'
+    })
+    jest.mocked(stripe.refunds.list).mockImplementation(() => (async function* () {
+      yield { ...refund, status }
+    })() as never)
+
+    const service = new PaymentService()
+    const event = { ...refund, status } as unknown as Parameters<typeof service.processCancellationRefundWebhook>[0]
+    await service.processCancellationRefundWebhook(event)
+    await service.processCancellationRefundWebhook(event)
+    expect(tracked.status).toBe(status)
+    expect(await bookings.findById('booking-1')).toMatchObject({ status: 'cancelled' })
+    expect(getPayment().status).toBe(status === 'succeeded' ? 'refunded' : 'pending')
+    expect(sendCancellationRefundFailureAlert).toHaveBeenCalledTimes(status === 'failed' ? 1 : 0)
+    if (status === 'failed') {
+      expect(sendCancellationRefundFailureAlert).toHaveBeenCalledWith('booking-1', 're_current')
+      expect(payments.recordRefundTotal).not.toHaveBeenCalled()
+    }
+    payments.getCancellationRefund.mockResolvedValue({
+      stripe_refund_id: refund.id, amount_cents: refund.amount, status,
+    })
+    await expect(new BookingService().getBooking('booking-1', 'renter-1')).resolves.toMatchObject({
+      status: 'cancelled', cancellation_refund_status: status,
+    })
+    await expect(cancel()).resolves.toMatchObject({ refundStatus: status })
+    expect(stripe.refunds.create).toHaveBeenCalledTimes(1)
+  })
+
+  it('reuses a tracked refund when the booking write needs to be retried', async () => {
+    const { cancel, bookings, payments } = setup()
+    bookings.update.mockRejectedValueOnce(new Error('Booking update failed'))
+    await expect(cancel()).rejects.toThrow('Booking update failed')
+    payments.getCancellationRefund.mockResolvedValue({
+      stripe_refund_id: 're_current', amount_cents: 10000, status: 'pending',
+    })
+    await expect(cancel()).resolves.toMatchObject({
+      booking: { status: 'cancelled' }, refundId: 're_current', refundStatus: 'pending',
+    })
+    expect(stripe.refunds.create).toHaveBeenCalledTimes(1)
+  })
+
+  it('ignores unsettled refunds when a charge.refunded event arrives early', async () => {
+    const { payments } = setup()
+    jest.mocked(stripe.refunds.list).mockImplementation(() => (async function* () {
+      yield { id: 're_pending', amount: 10000, status: 'pending' }
+    })() as never)
+
+    await new PaymentService().processChargeRefundWebhook('ch_current', intentId)
+    expect(payments.recordRefundTotal).not.toHaveBeenCalled()
+  })
+
+  it('recovers tracking from a failed refund webhook and retries an alert that could not be sent', async () => {
+    const { payments } = setup()
+    const service = new PaymentService()
+    const refund = {
+      id: 're_current', amount: 10000, status: 'failed',
+      metadata: { cancellation_booking_id: 'booking-1' },
+    } as unknown as Parameters<typeof service.processCancellationRefundWebhook>[0]
+    payments.updateCancellationRefundStatus.mockResolvedValue({
+      booking_id: 'booking-1', status: 'failed', failure_alerted_at: null,
+    })
+    jest.mocked(sendCancellationRefundFailureAlert).mockRejectedValueOnce(new Error('Resend unavailable'))
+
+    await expect(service.processCancellationRefundWebhook(refund)).rejects.toThrow('Resend unavailable')
+    expect(payments.trackCancellationRefund).toHaveBeenCalledWith('booking-1', 're_current', 'failed', 10000)
+    expect(payments.markCancellationRefundAlerted).not.toHaveBeenCalled()
+    await service.processCancellationRefundWebhook(refund)
+    expect(payments.markCancellationRefundAlerted).toHaveBeenCalledWith('re_current')
+  })
+
+  it('records a settled Stripe Dashboard refund without creating a cancellation record', async () => {
+    const { payments } = setup()
+    const service = new PaymentService()
+    const refund = {
+      id: 're_manual', amount: 2500, status: 'succeeded', charge: 'ch_current', payment_intent: intentId,
+    } as unknown as Parameters<typeof service.processCancellationRefundWebhook>[0]
+    jest.mocked(stripe.refunds.list).mockImplementation(() => (async function* () {
+      yield refund
+    })() as never)
+
+    await service.processCancellationRefundWebhook(refund)
+    expect(payments.trackCancellationRefund).not.toHaveBeenCalled()
+    expect(payments.recordRefundTotal).toHaveBeenCalledWith(intentId, 25)
   })
 
   it('refunds an already-confirmed legacy Checkout payment without a saved session ID', async () => {

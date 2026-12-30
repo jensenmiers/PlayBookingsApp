@@ -3,6 +3,12 @@ import { resolveVenueBookingMode } from '@/lib/booking-mode'
 import type { PaymentWait } from '@/hooks/useBookings'
 import type { Booking, Venue } from '@/types'
 
+const cancellationRefundDescriptions = {
+  pending: 'Your refund is pending.',
+  succeeded: 'Your refund has been issued.',
+  failed: 'Your refund could not be completed. We’re reviewing it.',
+}
+
 type BookingTicketVenue = Pick<Venue, 'instant_booking' | 'booking_mode' | 'insurance_required'>
 
 export interface TicketState {
@@ -90,6 +96,9 @@ export function getTicketState(
       statusDescription = isRequestToBookVenue
         ? 'Declined by the venue or cancelled. Check your email for details.'
         : 'This booking was cancelled'
+      if (booking.cancellation_refund_status) {
+        statusDescription = cancellationRefundDescriptions[booking.cancellation_refund_status]
+      }
       statusVariant = 'cancelled'
       break
     case 'completed':

@@ -8,7 +8,9 @@ import { BookingRepository } from '@/repositories/bookingRepository'
 import { createClient } from '@/lib/supabase/server'
 import { resolveVenueBookingMode } from '@/lib/booking-mode'
 import { badRequest, conflict, notFound } from '@/utils/errorHandling'
-import type { Booking, Venue, Payment } from '@/types'
+import type { Booking, Venue, Payment, CancellationRefundStatus } from '@/types'
+import type Stripe from 'stripe'
+import { sendCancellationRefundFailureAlert } from './cancellationRefundAlert'
 import {
   BookingConfirmationEmailDataError,
   BookingConfirmationEmailDeliveryError,
@@ -24,7 +26,7 @@ export interface CheckoutSessionResult {
 export interface RefundResult {
   refundId: string
   amount: number
-  status: string
+  status: CancellationRefundStatus
 }
 
 interface CancellationRefund {
@@ -728,15 +730,18 @@ export class PaymentService {
     throw conflict('Payment is still being resolved. Try cancelling again shortly.')
   }
 
-  async processRefund({ intentId }: CancellationRefund): Promise<RefundResult> {
+  async processRefund(bookingId: string, { intentId }: CancellationRefund): Promise<RefundResult> {
     const refund = await stripe.refunds.create({
       payment_intent: intentId,
       reason: 'requested_by_customer',
+      metadata: { cancellation_booking_id: bookingId },
     }, { idempotencyKey: `booking-cancellation:${intentId}` })
 
     if (refund.status !== 'succeeded' && refund.status !== 'pending') {
       throw new Error('Stripe could not accept the booking refund')
     }
+
+    await this.paymentRepo.trackCancellationRefund(bookingId, refund.id, refund.status, refund.amount)
 
     return {
       refundId: refund.id,
@@ -750,6 +755,52 @@ export class PaymentService {
     if (!await this.paymentRepo.recordRefundTotal(intentId, total, sessionId)) {
       throw new Error('Could not record the refund for this booking payment')
     }
+  }
+
+  async getCancellationRefund(bookingId: string): Promise<RefundResult | null> {
+    const refund = await this.paymentRepo.getCancellationRefund(bookingId)
+    if (!refund) return null
+    return { refundId: refund.stripe_refund_id, amount: refund.amount_cents / 100, status: refund.status }
+  }
+
+  async processCancellationRefundWebhook(refund: Stripe.Refund): Promise<void> {
+    const bookingId = refund.metadata?.cancellation_booking_id
+    const status = refund.status === 'canceled' ? 'failed' : refund.status
+    if (status !== 'pending' && status !== 'succeeded' && status !== 'failed') return
+
+    if (bookingId) {
+      // App-written metadata lets the signed event recover tracking if it
+      // beats the cancellation request or the request's database write fails.
+      await this.paymentRepo.trackCancellationRefund(bookingId, refund.id, status, refund.amount)
+      if (status === 'pending') return
+
+      const tracked = await this.paymentRepo.updateCancellationRefundStatus(bookingId, refund.id, status)
+      if (!tracked) throw new Error('Unmatched Stripe cancellation refund')
+      if (tracked.status === 'failed') {
+        if (!tracked.failure_alerted_at) {
+          await sendCancellationRefundFailureAlert(bookingId, refund.id)
+          await this.paymentRepo.markCancellationRefundAlerted(refund.id)
+        }
+        return
+      }
+    }
+
+    if (status === 'succeeded') {
+      const chargeId = typeof refund.charge === 'string' ? refund.charge : refund.charge?.id
+      const intentId = typeof refund.payment_intent === 'string' ? refund.payment_intent : refund.payment_intent?.id
+      if (!chargeId || !intentId) return
+      await this.processChargeRefundWebhook(chargeId, intentId)
+    }
+  }
+
+  async processChargeRefundWebhook(chargeId: string, paymentIntentId: string): Promise<void> {
+    // Stripe can create a refund before it settles. Count only successful
+    // refunds, including earlier partial refunds on the same charge.
+    let total = 0
+    for await (const refund of stripe.refunds.list({ charge: chargeId })) {
+      if (refund.status === 'succeeded') total += refund.amount
+    }
+    if (total > 0) await this.processRefundWebhook(paymentIntentId, total)
   }
 
   // Stripe's charge.amount_refunded is the cumulative total in cents.
