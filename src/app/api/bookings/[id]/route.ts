@@ -69,12 +69,19 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
     // Soft delete by cancelling (default behavior)
     const result = await bookingService.cancelBooking(id, auth.userId)
 
+    let message = 'Booking cancelled successfully'
+    if (result.refundIssued) {
+      message = `Booking cancelled successfully. Refund of ${formatCurrency(result.refundAmount ?? 0)} issued.`
+    } else if (result.refundStatus === 'pending') {
+      message = 'Booking cancelled successfully. Your refund is pending.'
+    } else if (result.refundStatus === 'failed') {
+      message = 'Booking cancelled successfully. We’re reviewing your refund.'
+    }
+
     const response: ApiResponse<Booking> = {
       success: true,
       data: result.booking,
-      message: result.refundIssued 
-        ? `Booking cancelled successfully. Refund of ${formatCurrency(result.refundAmount ?? 0)} issued.`
-        : 'Booking cancelled successfully',
+      message,
     }
 
     return Response.json(response)

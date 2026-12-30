@@ -79,6 +79,13 @@ export function useBookings(params?: ListBookingsQueryParams) {
   }
 }
 
+// The Stripe webhook usually lands within seconds of the browser's success.
+const CONFIRMATION_CHECK_INTERVAL_MS = 2000
+const CONFIRMATION_LIMIT_MS = 30000
+
+/** Set after an in-app payment until the webhook moves the booking on from pending. */
+export type PaymentWait = 'checking' | 'delayed' | null
+
 /**
  * Fetch a single booking by ID
  */
@@ -109,8 +116,42 @@ export function useBooking(id: string | null) {
   }, [id, fetchCount])
 
   const refetch = useCallback(() => setFetchCount((count) => count + 1), [])
+  const [paymentWait, setPaymentWait] = useState<PaymentWait>(null)
+  const waitForConfirmation = useCallback(() => setPaymentWait('checking'), [])
+  const isWaiting = paymentWait !== null
 
-  return { ...state, refetch }
+  // Checks leave loading and error alone, so the page neither flashes nor breaks while it waits.
+  useEffect(() => {
+    if (!id || !isWaiting) return
+
+    let active = true
+    let limitReached = false
+    let nextCheck: ReturnType<typeof setTimeout>
+    const check = async () => {
+      const booking = await bookingApi.getBooking(id).catch(() => null)
+      if (!active) return
+      if (booking && booking.status !== 'pending') {
+        setState({ data: booking, loading: false, error: null })
+        setPaymentWait(null)
+        return
+      }
+      if (!limitReached) nextCheck = setTimeout(check, CONFIRMATION_CHECK_INTERVAL_MS)
+    }
+    check()
+    // A check already sent or scheduled still counts, so a phone waking up late sees the confirmation.
+    const limit = setTimeout(() => {
+      limitReached = true
+      setPaymentWait('delayed')
+    }, CONFIRMATION_LIMIT_MS)
+
+    return () => {
+      active = false
+      clearTimeout(nextCheck)
+      clearTimeout(limit)
+    }
+  }, [id, isWaiting])
+
+  return { ...state, refetch, paymentWait, waitForConfirmation }
 }
 
 /**

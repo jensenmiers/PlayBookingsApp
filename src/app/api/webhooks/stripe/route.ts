@@ -126,15 +126,19 @@ export async function POST(request: NextRequest) {
         console.log(`Processing charge.refunded: ${charge.id}`)
 
         if (charge.payment_intent) {
-          const refundAmount = charge.amount_refunded
-          await paymentService.processRefundWebhook(
-            charge.payment_intent as string,
-            refundAmount
-          )
+          const intentId = typeof charge.payment_intent === 'string'
+            ? charge.payment_intent : charge.payment_intent.id
+          await paymentService.processChargeRefundWebhook(charge.id, intentId)
           console.log(`Refund processed for charge ${charge.id}`)
         }
         break
       }
+
+      case 'refund.created':
+      case 'refund.updated':
+      case 'refund.failed':
+        await paymentService.processCancellationRefundWebhook(event.data.object)
+        break
 
       default:
         console.log(`Unhandled event type: ${event.type}`)

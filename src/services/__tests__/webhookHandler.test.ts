@@ -35,12 +35,14 @@ if (typeof globalThis.Response === 'undefined') {
 
 // Mock PaymentService
 const mockProcessPaymentSuccess = jest.fn()
-const mockProcessRefundWebhook = jest.fn()
+const mockProcessChargeRefundWebhook = jest.fn()
+const mockProcessCancellationRefundWebhook = jest.fn()
 
 jest.mock('@/services/paymentService', () => ({
   PaymentService: jest.fn().mockImplementation(() => ({
     processPaymentSuccess: mockProcessPaymentSuccess,
-    processRefundWebhook: mockProcessRefundWebhook,
+    processChargeRefundWebhook: mockProcessChargeRefundWebhook,
+    processCancellationRefundWebhook: mockProcessCancellationRefundWebhook,
   })),
 }))
 
@@ -301,7 +303,7 @@ describe('Stripe Webhook Handler', () => {
       type: 'charge.refunded',
       data: { object: { id: 'ch_early', payment_intent: 'pi_early', amount_refunded: 5000 } },
     })
-    mockProcessRefundWebhook.mockRejectedValueOnce(new Error('Unmatched refund for Stripe payment intent'))
+    mockProcessChargeRefundWebhook.mockRejectedValueOnce(new Error('Unmatched refund for Stripe payment intent'))
     const response = await POST(createRequest('{}', { 'stripe-signature': 'valid_sig' }))
     expect(response.status).toBe(500)
   })
@@ -319,7 +321,7 @@ describe('Stripe Webhook Handler', () => {
     }
 
     mockConstructEvent.mockReturnValue(fakeEvent)
-    mockProcessRefundWebhook.mockResolvedValue({ id: 'payment-123' })
+    mockProcessChargeRefundWebhook.mockResolvedValue(undefined)
 
     const request = createRequest('{}', { 'stripe-signature': 'valid_sig' })
     const response = await POST(request)
@@ -327,7 +329,25 @@ describe('Stripe Webhook Handler', () => {
 
     expect(response.status).toBe(200)
     expect(data.received).toBe(true)
-    expect(mockProcessRefundWebhook).toHaveBeenCalledWith('pi_test_123', 10000)
+    expect(mockProcessChargeRefundWebhook).toHaveBeenCalledWith('ch_test_123', 'pi_test_123')
+  })
+
+  it.each(['refund.created', 'refund.updated', 'refund.failed'])('forwards %s to cancellation refund processing', async type => {
+    const refund = { id: 're_123', status: type === 'refund.failed' ? 'failed' : 'succeeded' }
+    mockConstructEvent.mockReturnValue({ type, data: { object: refund } })
+    const response = await POST(createRequest('{}', { 'stripe-signature': 'valid_sig' }))
+    expect(response.status).toBe(200)
+    expect(mockProcessCancellationRefundWebhook).toHaveBeenCalledWith(refund)
+  })
+
+  it('requests redelivery when the refund failure alert cannot be sent', async () => {
+    mockConstructEvent.mockReturnValue({
+      type: 'refund.failed',
+      data: { object: { id: 're_123', status: 'failed' } },
+    })
+    mockProcessCancellationRefundWebhook.mockRejectedValueOnce(new Error('Resend unavailable'))
+    const response = await POST(createRequest('{}', { 'stripe-signature': 'valid_sig' }))
+    expect(response.status).toBe(500)
   })
 
   it('should return { received: true } for unhandled event types', async () => {

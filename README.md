@@ -80,6 +80,11 @@ payment confirms the booking. Local and Preview environments must use
 `BOOKING_EMAIL_BCC`. Resend API keys must be entered directly into local or
 Vercel environment settings and must not be committed.
 
+Cancellation refund tracking requires the `track_booking_cancellation_refunds`
+migration and `refund.created`, `refund.updated`, and `refund.failed` on the Stripe webhook
+endpoint. Failed refunds alert `BOOKING_EMAIL_BCC` in production. The email
+override routes alerts to the test inbox outside production.
+
 ### 4. Run the development server
 ```bash
 npm run dev

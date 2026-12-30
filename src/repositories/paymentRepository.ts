@@ -4,7 +4,13 @@
 
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
-import type { Payment, PaymentStatus } from '@/types'
+import type { CancellationRefundStatus, Payment, PaymentStatus } from '@/types'
+
+interface CancellationRefundRecord {
+  booking_id: string
+  status: CancellationRefundStatus
+  failure_alerted_at: string | null
+}
 
 export interface CreatePaymentData {
   booking_id: string
@@ -82,12 +88,9 @@ export class PaymentRepository {
       .from('payments')
       .select('*')
       .eq('booking_id', bookingId)
-      .single()
+      .maybeSingle()
 
     if (error) {
-      if (error.code === 'PGRST116') {
-        return null // Not found
-      }
       throw new Error(`Failed to fetch payment: ${error.message}`)
     }
 
@@ -182,9 +185,59 @@ export class PaymentRepository {
     if (error) throw new Error(`Failed to record refund: ${error.message}`)
     if (count === 1) return true
 
+    // Success can bind the intent before the session-scoped update acquires the row lock.
+    if (sessionId) return this.recordRefundTotal(paymentIntentId, total)
+
     // A duplicate or older total is safe to acknowledge. A missing binding is not.
     const payment = await this.findByStripePaymentIntentId(paymentIntentId)
     return payment?.status === 'refunded' && payment.refund_amount != null && payment.refund_amount >= total
+  }
+
+  async trackCancellationRefund(
+    bookingId: string,
+    refundId: string,
+    status: CancellationRefundStatus,
+    amountCents: number,
+  ): Promise<void> {
+    const { error } = await createAdminClient().from('booking_cancellation_refunds')
+      .upsert({ booking_id: bookingId, stripe_refund_id: refundId, status, amount_cents: amountCents }, {
+        onConflict: 'stripe_refund_id',
+        ignoreDuplicates: true,
+      })
+    if (error) throw new Error(`Failed to track cancellation refund: ${error.message}`)
+  }
+
+  async getCancellationRefund(bookingId: string): Promise<{
+    stripe_refund_id: string
+    amount_cents: number
+    status: CancellationRefundStatus
+  } | null> {
+    const { data, error } = await createAdminClient().from('booking_cancellation_refunds')
+      .select('stripe_refund_id, amount_cents, status').eq('booking_id', bookingId).maybeSingle()
+    if (error) throw new Error(`Failed to load cancellation refund: ${error.message}`)
+    return data
+  }
+
+  async updateCancellationRefundStatus(
+    bookingId: string,
+    refundId: string,
+    status: 'succeeded' | 'failed',
+  ): Promise<CancellationRefundRecord | null> {
+    const refunds = createAdminClient().from('booking_cancellation_refunds')
+    const { error } = await refunds.update({ status }).eq('stripe_refund_id', refundId).eq('booking_id', bookingId)
+      .in('status', status === 'failed' ? ['pending', 'succeeded'] : ['pending'])
+    if (error) throw new Error(`Failed to update cancellation refund: ${error.message}`)
+    const result = await refunds.select('booking_id, status, failure_alerted_at')
+      .eq('stripe_refund_id', refundId).eq('booking_id', bookingId).maybeSingle()
+    if (result.error) throw new Error(`Failed to load cancellation refund: ${result.error.message}`)
+    return result.data
+  }
+
+  async markCancellationRefundAlerted(refundId: string): Promise<void> {
+    const { error } = await createAdminClient().from('booking_cancellation_refunds')
+      .update({ failure_alerted_at: new Date().toISOString() })
+      .eq('stripe_refund_id', refundId).is('failure_alerted_at', null)
+    if (error) throw new Error(`Failed to record cancellation refund alert: ${error.message}`)
   }
 
   /**

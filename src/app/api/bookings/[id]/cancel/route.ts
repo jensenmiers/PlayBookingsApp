@@ -39,13 +39,18 @@ export async function POST(request: NextRequest, context: RouteContext) {
       properties: {
         booking_id: id,
         refund_issued: result.refundIssued,
-        refund_amount: result.refundAmount ?? 0,
+        refund_amount: result.refundIssued ? result.refundAmount ?? 0 : 0,
+        refund_status: result.refundStatus,
       },
     })
 
     let message = 'Booking cancelled successfully'
     if (result.refundIssued) {
       message = `Booking cancelled successfully. Refund of ${formatCurrency(result.refundAmount ?? 0)} has been processed.`
+    } else if (result.refundStatus === 'pending') {
+      message = 'Booking cancelled successfully. Your refund is pending.'
+    } else if (result.refundStatus === 'failed') {
+      message = 'Booking cancelled successfully. We’re reviewing your refund.'
     }
 
     const response: ApiResponse<CancellationResult> = {

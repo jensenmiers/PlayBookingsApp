@@ -4,7 +4,7 @@
 
 import { BookingRepository } from '@/repositories/bookingRepository'
 import { AuditService } from './auditService'
-import { PaymentService } from './paymentService'
+import { PaymentService, type RefundResult } from './paymentService'
 import { calculateRecurringDates } from '@/utils/recurringGenerator'
 import { getCancellationInfo, calculateDuration, isPastBookingStart, timeStringToDate } from '@/utils/dateHelpers'
 import { conflict, badRequest, notFound } from '@/utils/errorHandling'
@@ -25,6 +25,20 @@ type BookingConflictResult = {
 
 const REQUEST_TO_BOOK_MIN_DURATION_HOURS = 1
 const REQUEST_TO_BOOK_INCREMENT_HOURS = 1
+
+function withCancellationRefund(booking: Booking, refund: RefundResult | null): Booking {
+  return refund ? { ...booking, cancellation_refund_status: refund.status } : booking
+}
+
+function cancellationResult(booking: Booking, refund: RefundResult | null): CancellationResult {
+  return {
+    booking: withCancellationRefund(booking, refund),
+    refundIssued: refund?.status === 'succeeded',
+    refundStatus: refund?.status,
+    refundAmount: refund?.amount,
+    refundId: refund?.refundId,
+  }
+}
 
 function getDayOfWeek(date: string): number {
   const [year, month, day] = date.split('-').map(Number)
@@ -420,6 +434,10 @@ export class BookingService {
       isOwnerInitiated = venue?.owner_id === userId
     }
 
+    if (booking.status === 'cancelled') {
+      return cancellationResult(booking, await this.paymentService.getCancellationRefund(bookingId))
+    }
+
     // Get cancellation info
     const cancellationInfo = getCancellationInfo(booking.date, booking.start_time)
 
@@ -427,6 +445,18 @@ export class BookingService {
     if (!cancellationInfo.canCancel) {
       throw badRequest('Cannot cancel a booking that has already started')
     }
+
+    // Owner cancellations always qualify for a renter refund. Other
+    // cancellations follow the existing refund window.
+    const shouldRefund = isOwnerInitiated || cancellationInfo.eligibleForRefund
+    const trackedRefund = shouldRefund ? await this.paymentService.getCancellationRefund(bookingId) : null
+    const refundPayment = shouldRefund && !trackedRefund
+      ? await this.paymentService.prepareCancellationRefund(bookingId)
+      : null
+
+    // Keep Cancel available if Stripe cannot accept the refund. The intent
+    // idempotency key also covers a retry if the booking update fails.
+    const refundResult = refundPayment ? await this.paymentService.processRefund(bookingId, refundPayment) : trackedRefund
 
     // Update booking status
     const oldValues = { ...booking }
@@ -445,25 +475,14 @@ export class BookingService {
       await this.emailRequestCancellation(booking)
     }
 
-    // Process refund if applicable
-    let refundResult: { refundId: string; amount: number } | null = null
-    
-    // Owner cancellation always gets full refund, renter only if within 48-hour window
-    const shouldRefund = isOwnerInitiated || cancellationInfo.eligibleForRefund
-    
-    if (shouldRefund) {
-      const refund = await this.paymentService.processRefund(bookingId)
-      if (refund) {
-        refundResult = { refundId: refund.refundId, amount: refund.amount }
-      }
+    const currentRefund = refundResult
+      ? await this.paymentService.getCancellationRefund(bookingId) ?? refundResult
+      : null
+    if (refundPayment && currentRefund?.status === 'succeeded') {
+      await this.paymentService.recordCancellationRefund(refundPayment)
     }
 
-    return {
-      booking: updated,
-      refundIssued: refundResult !== null,
-      refundAmount: refundResult?.amount,
-      refundId: refundResult?.refundId,
-    }
+    return cancellationResult(updated, currentRefund)
   }
 
   /**
@@ -645,7 +664,8 @@ export class BookingService {
       }
     }
 
-    return booking
+    if (booking.status !== 'cancelled') return booking
+    return withCancellationRefund(booking, await this.paymentService.getCancellationRefund(bookingId))
   }
 
   /**

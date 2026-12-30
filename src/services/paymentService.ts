@@ -8,7 +8,9 @@ import { BookingRepository } from '@/repositories/bookingRepository'
 import { createClient } from '@/lib/supabase/server'
 import { resolveVenueBookingMode } from '@/lib/booking-mode'
 import { badRequest, conflict, notFound } from '@/utils/errorHandling'
-import type { Booking, Venue, Payment } from '@/types'
+import type { Booking, Venue, Payment, CancellationRefundStatus } from '@/types'
+import type Stripe from 'stripe'
+import { sendCancellationRefundFailureAlert } from './cancellationRefundAlert'
 import {
   BookingConfirmationEmailDataError,
   BookingConfirmationEmailDeliveryError,
@@ -24,7 +26,13 @@ export interface CheckoutSessionResult {
 export interface RefundResult {
   refundId: string
   amount: number
-  status: string
+  status: CancellationRefundStatus
+}
+
+interface CancellationRefund {
+  intentId: string
+  sessionId?: string
+  total: number
 }
 
 export interface PaymentIntentResult {
@@ -668,45 +676,131 @@ export class PaymentService {
     return { payment, booking }
   }
 
-  /**
-   * Process refund for a booking
-   */
-  async processRefund(bookingId: string): Promise<RefundResult | null> {
+  // Resolve the current attempt before changing the booking. A Stripe payment
+  // can succeed while the local payment and booking are both still pending.
+  async prepareCancellationRefund(bookingId: string): Promise<CancellationRefund | null> {
     const payment = await this.paymentRepo.findByBookingId(bookingId)
+    if (!payment || payment.status === 'refunded') return null
 
-    // No payment to refund
-    if (!payment) {
+    const intentId = payment.stripe_payment_intent_id
+    const sessionId = payment.stripe_checkout_session_id
+    if (sessionId) {
+      let session = await stripe.checkout.sessions.retrieve(sessionId)
+      if (session.metadata?.booking_id !== bookingId) {
+        throw conflict('Checkout does not match this booking')
+      }
+      if (session.status === 'open') {
+        // Checkout may complete between reading and expiring the session.
+        session = await stripe.checkout.sessions.expire(sessionId)
+          .catch(() => stripe.checkout.sessions.retrieve(sessionId))
+      }
+      if (session.status === 'expired') return null
+      if (session.payment_status === 'paid') {
+        const paidIntent = typeof session.payment_intent === 'string'
+          ? session.payment_intent
+          : session.payment_intent?.id
+        if (paidIntent && (!intentId || intentId === paidIntent) && session.amount_total != null) {
+          return { intentId: paidIntent, sessionId, total: session.amount_total / 100 }
+        }
+      }
+      throw conflict('Checkout is still being resolved. Try cancelling again shortly.')
+    }
+
+    if (!intentId) {
+      if (payment.status === 'paid') throw badRequest('No Stripe payment found for this booking')
       return null
     }
-
-    // Can only refund paid payments (not pending, failed, or already refunded)
-    if (payment.status !== 'paid') {
-      return null
+    let intent = await stripe.paymentIntents.retrieve(intentId)
+    let stripeBookingId = intent.metadata.booking_id
+    if (!stripeBookingId && intent.status === 'succeeded') {
+      // Older Checkout payments can have an intent ID without a saved session ID.
+      const sessions = await stripe.checkout.sessions.list({ payment_intent: intentId, limit: 1 })
+      stripeBookingId = sessions.data[0]?.metadata?.booking_id ?? ''
     }
-
-    // Get the payment intent to issue refund
-    if (!payment.stripe_payment_intent_id) {
-      throw badRequest('No Stripe payment found for this booking')
+    if (stripeBookingId !== bookingId) {
+      throw conflict('Payment does not match this booking')
     }
+    if (!['succeeded', 'canceled', 'processing'].includes(intent.status)) {
+      // If payment wins the race against cancellation, refund the resulting charge.
+      intent = await stripe.paymentIntents.cancel(intentId)
+        .catch(() => stripe.paymentIntents.retrieve(intentId))
+    }
+    if (intent.status === 'succeeded') return { intentId, total: intent.amount_received / 100 }
+    if (intent.status === 'canceled') return null
+    throw conflict('Payment is still being resolved. Try cancelling again shortly.')
+  }
 
-    // Create refund in Stripe
+  async processRefund(bookingId: string, { intentId }: CancellationRefund): Promise<RefundResult> {
     const refund = await stripe.refunds.create({
-      payment_intent: payment.stripe_payment_intent_id,
+      payment_intent: intentId,
       reason: 'requested_by_customer',
-    })
+      metadata: { cancellation_booking_id: bookingId },
+    }, { idempotencyKey: `booking-cancellation:${intentId}` })
 
-    // Update payment record
-    await this.paymentRepo.update(payment.id, {
-      status: 'refunded',
-      refunded_at: new Date().toISOString(),
-      refund_amount: payment.amount,
-    })
+    if (refund.status !== 'succeeded' && refund.status !== 'pending') {
+      throw new Error('Stripe could not accept the booking refund')
+    }
+
+    await this.paymentRepo.trackCancellationRefund(bookingId, refund.id, refund.status, refund.amount)
 
     return {
       refundId: refund.id,
-      amount: payment.amount,
-      status: refund.status || 'succeeded',
+      amount: refund.amount / 100,
+      status: refund.status,
     }
+  }
+
+  async recordCancellationRefund({ intentId, sessionId, total }: CancellationRefund): Promise<void> {
+    // A webhook may have bound the Checkout intent or recorded the refund first.
+    if (!await this.paymentRepo.recordRefundTotal(intentId, total, sessionId)) {
+      throw new Error('Could not record the refund for this booking payment')
+    }
+  }
+
+  async getCancellationRefund(bookingId: string): Promise<RefundResult | null> {
+    const refund = await this.paymentRepo.getCancellationRefund(bookingId)
+    if (!refund) return null
+    return { refundId: refund.stripe_refund_id, amount: refund.amount_cents / 100, status: refund.status }
+  }
+
+  async processCancellationRefundWebhook(refund: Stripe.Refund): Promise<void> {
+    const bookingId = refund.metadata?.cancellation_booking_id
+    const status = refund.status === 'canceled' ? 'failed' : refund.status
+    if (status !== 'pending' && status !== 'succeeded' && status !== 'failed') return
+
+    if (bookingId) {
+      // App-written metadata lets the signed event recover tracking if it
+      // beats the cancellation request or the request's database write fails.
+      await this.paymentRepo.trackCancellationRefund(bookingId, refund.id, status, refund.amount)
+      if (status === 'pending') return
+
+      const tracked = await this.paymentRepo.updateCancellationRefundStatus(bookingId, refund.id, status)
+      if (!tracked) throw new Error('Unmatched Stripe cancellation refund')
+      if (tracked.status === 'failed') {
+        if (!tracked.failure_alerted_at) {
+          await sendCancellationRefundFailureAlert(bookingId, refund.id)
+          await this.paymentRepo.markCancellationRefundAlerted(refund.id)
+        }
+        return
+      }
+    }
+
+    if (status === 'succeeded') {
+      const chargeId = typeof refund.charge === 'string' ? refund.charge : refund.charge?.id
+      const intentId = typeof refund.payment_intent === 'string' ? refund.payment_intent : refund.payment_intent?.id
+      if (!chargeId || !intentId) return
+      await this.processChargeRefundWebhook(chargeId, intentId)
+    }
+  }
+
+  async processChargeRefundWebhook(chargeId: string, paymentIntentId: string): Promise<void> {
+    // Stripe can create a refund before it settles. Count only successful
+    // refunds, including earlier partial refunds on the same charge.
+    let total = 0
+    for await (const refund of stripe.refunds.list({ charge: chargeId })) {
+      if (refund.status === 'succeeded') total += refund.amount
+    }
+    if (total > 0) await this.processRefundWebhook(paymentIntentId, total)
   }
 
   // Stripe's charge.amount_refunded is the cumulative total in cents.

@@ -34,7 +34,7 @@ export function BookingTicket({
   onActionComplete,
 }: BookingTicketProps) {
   const router = useRouter()
-  const { data: booking, loading, error, refetch } = useBooking(bookingId)
+  const { data: booking, loading, error, refetch, paymentWait, waitForConfirmation } = useBooking(bookingId)
   const { data: venue } = useVenue(booking?.venue_id || null)
   const [paymentModalOpen, setPaymentModalOpen] = useState(false)
 
@@ -48,7 +48,7 @@ export function BookingTicket({
     )
   }
 
-  const ticketState = getTicketState(booking, venue)
+  const ticketState = getTicketState(booking, venue, paymentWait)
   const openPayment = () => setPaymentModalOpen(true)
   // The booking is fetched in the browser, so a router refresh alone would leave the old status on screen.
   const handleActionComplete = () => {
@@ -101,7 +101,7 @@ export function BookingTicket({
             venue={venue}
             ticketState={ticketState}
             isRenter={isRenter}
-            isVenueOwner={isVenueOwner}
+            isVenueOwner={isVenueOwner && !paymentWait}
             isAdmin={isAdmin}
             onPayClick={openPayment}
             onActionComplete={handleActionComplete}
@@ -134,6 +134,7 @@ export function BookingTicket({
           onOpenChange={setPaymentModalOpen}
           onSuccess={() => {
             setPaymentModalOpen(false)
+            waitForConfirmation()
             onActionComplete?.()
           }}
         />

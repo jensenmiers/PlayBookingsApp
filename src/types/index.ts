@@ -137,6 +137,8 @@ export interface Availability {
   updated_at: string
 }
 
+export type CancellationRefundStatus = 'pending' | 'succeeded' | 'failed'
+
 export interface Booking {
   id: string
   venue_id: string
@@ -152,6 +154,7 @@ export interface Booking {
   recurring_end_date?: string
   notes?: string
   activity?: string | null
+  cancellation_refund_status?: CancellationRefundStatus
   created_at: string
   updated_at: string
 }
@@ -301,6 +304,7 @@ export interface BookingWithPaymentInfo extends Booking {
 export interface CancellationResult {
   booking: Booking
   refundIssued: boolean
+  refundStatus?: CancellationRefundStatus
   refundAmount?: number
   refundId?: string
 }
