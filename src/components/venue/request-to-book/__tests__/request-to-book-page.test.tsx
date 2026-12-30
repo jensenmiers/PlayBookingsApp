@@ -940,6 +940,7 @@ describe('RequestToBookPage (desktop)', () => {
 
     it('keeps the date and times of the link that was opened', () => {
       const page = open()
+      type('End time', '10:00')
       typeDetails()
       page.unmount()
       open({ initial: { date: '2026-12-05', startTime: '14:00', endTime: '15:00' } })
