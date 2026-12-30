@@ -656,6 +656,98 @@ describe('VenueDesignEditorial availability calendar', () => {
     expect(within(reopened).getByLabelText('Phone')).toHaveValue('323-555-0100')
   })
 
+  const expectTime = (date: string, start: string, end: string) => {
+    expect(screen.getByLabelText('Date')).toHaveValue(date)
+    expect(screen.getByLabelText('Start time')).toHaveValue(start)
+    expect(screen.getByLabelText('End time')).toHaveValue(end)
+  }
+
+  it('keeps the chosen date and times after a reload', () => {
+    const page = renderRequestVenue()
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-02-25' } })
+    fillTimes()
+    page.unmount()
+
+    renderRequestVenue()
+    expectTime('2026-02-25', '19:00', '21:00')
+  })
+
+  it('keeps a tapped open window after a reload', () => {
+    const schedule = {
+      windows: [
+        { date: '2026-02-24', start_time: '08:00:00', end_time: '17:00:00' },
+        { date: '2026-02-26', start_time: '08:00:00', end_time: '20:00:00' },
+      ],
+      publishedThrough: '2026-02-26',
+    }
+    const page = renderRequestVenue(null, schedule)
+    fireEvent.click(screen.getByRole('button', { name: 'Thu, Feb 26 · 8:00 AM–8:00 PM' }))
+    page.unmount()
+
+    renderRequestVenue(null, schedule)
+    expectTime('2026-02-26', '18:00', '19:00')
+  })
+
+  it('keeps a tapped usually-open time after a reload', () => {
+    const config = {
+      request_hint_windows: [{ day_of_week: 6, start_time: '10:00:00', end_time: '12:00:00' }],
+    }
+    const page = renderRequestVenue(config)
+    fireEvent.click(screen.getByRole('button', { name: /^Sat / }))
+    const date = (screen.getByLabelText('Date') as HTMLInputElement).value
+    page.unmount()
+
+    renderRequestVenue(config)
+    expectTime(date, '10:00', '12:00')
+  })
+
+  it('says a kept time is no longer open and offers the nearest one, instead of swapping it', () => {
+    const page = renderRequestVenue()
+    fillTimes()
+    page.unmount()
+
+    renderRequestVenue(null, {
+      windows: [{ date: '2026-02-24', start_time: '08:00:00', end_time: '20:00:00' }],
+      publishedThrough: '2026-02-24',
+    })
+    expect(screen.getByLabelText('Date')).toHaveValue('2026-02-21')
+    expect(screen.getByText('The venue has no open times on this day. Try another date.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Use Tue, Feb 24, 2026 at 7:00 PM' })).toBeInTheDocument()
+  })
+
+  it.each([
+    ['is malformed', { date: 'soon', startTime: '7pm', endTime: '21:00' }],
+    ['is incomplete', { date: '2026-02-25' }],
+    ['has a cleared date', { date: '', startTime: '19:00', endTime: '21:00' }],
+  ])('starts from the usual default when the kept time %s', (_, time) => {
+    const page = renderRequestVenue()
+    const [date, start, end] = ['Date', 'Start time', 'End time']
+      .map((label) => (screen.getByLabelText(label) as HTMLInputElement).value)
+    page.unmount()
+    window.sessionStorage.setItem('play-bookings-request-draft', JSON.stringify({ venueId: 'venue-1', ...time }))
+
+    renderRequestVenue()
+    expectTime(date, start, end)
+  })
+
+  it('on phones, copies the link to the chosen time from inside the sheet', async () => {
+    const writeText = jest.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    renderRequestVenue()
+    fillTimes()
+    const sheet = await openSheet()
+    fillDetails(sheet)
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Copy link' }))
+
+    expect(await within(sheet).findByRole('button', { name: 'Link copied' })).toBeInTheDocument()
+    // Only the date and times: never what the renter typed.
+    expect(writeText).toHaveBeenCalledWith(
+      `${window.location.origin}/venue/memorial-park/request?date=2026-02-21&start=19%3A00&end=21%3A00`
+    )
+    expect(mockCreateBooking).not.toHaveBeenCalled()
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined })
+  })
+
   it('on phones, opens the sheet without focusing a field, which would open the activity list', async () => {
     renderRequestVenue()
     const sheet = await openSheet()
@@ -799,6 +891,24 @@ describe('VenueDesignEditorial availability calendar', () => {
     resumeRequest('19:00', '20:00')
 
     expect(within(await screen.findByRole('dialog')).getByLabelText('What are you planning?')).toHaveValue('Team practice')
+  })
+
+  it('keeps the time restored after sign-in, not an older one, after a reload', () => {
+    window.sessionStorage.setItem('play-bookings-request-draft', JSON.stringify({
+      venueId: 'venue-1', date: '2026-02-25', startTime: '08:00', endTime: '09:00',
+    }))
+    window.sessionStorage.setItem('play-bookings-auth-resume', JSON.stringify({
+      returnTo: '/venue/memorial-park',
+      resumeState: {
+        type: 'request-to-book', venueId: 'venue-1', date: '2026-02-21', startTime: '19:00', endTime: '20:00',
+        activity: 'Team practice', notes: '', phone: '',
+      },
+    }))
+    window.history.replaceState({}, '', '/venue/memorial-park')
+    renderRequestVenue().unmount()
+
+    renderRequestVenue()
+    expectTime('2026-02-21', '19:00', '20:00')
   })
 
   it('stays on the time fields after sign-in when the time is now too soon', () => {

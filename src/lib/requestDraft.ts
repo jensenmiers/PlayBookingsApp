@@ -2,8 +2,11 @@ import { clearRequestToBookResumeState } from '@/lib/auth/authResume'
 
 const REQUEST_DRAFT_STORAGE_KEY = 'play-bookings-request-draft'
 
-/** What a renter typed into the request-to-book form, kept in this tab so a reload does not lose it. */
+/** What a renter chose and typed in the request-to-book form, kept in this tab so a reload does not lose it. */
 interface RequestDraft {
+  date?: string
+  startTime?: string
+  endTime?: string
   activityChoice?: string
   activityOther?: string
   notes?: string
@@ -15,10 +18,10 @@ export function readRequestDraft(venueId: string): RequestDraft {
   try {
     const saved = JSON.parse(window.sessionStorage.getItem(REQUEST_DRAFT_STORAGE_KEY) ?? 'null')
     if (saved?.venueId !== venueId) return {}
-    const { activityChoice, activityOther, notes, phone } = saved
-    const isValid = [activityChoice, activityOther, notes, phone]
-      .every((value) => value === undefined || typeof value === 'string')
-    return isValid ? { activityChoice, activityOther, notes, phone } : {}
+    const { date, startTime, endTime, activityChoice, activityOther, notes, phone } = saved
+    const draft = { date, startTime, endTime, activityChoice, activityOther, notes, phone }
+    const isValid = Object.values(draft).every((value) => value === undefined || typeof value === 'string')
+    return isValid ? draft : {}
   } catch {
     return {}
   }
