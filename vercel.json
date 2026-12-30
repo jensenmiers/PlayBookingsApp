@@ -1,0 +1,7 @@
+{
+  "git": {
+    "deploymentEnabled": {
+      "fix/payment-confirmation-wait": false
+    }
+  }
+}
