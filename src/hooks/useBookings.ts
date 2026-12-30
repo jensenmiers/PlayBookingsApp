@@ -95,6 +95,7 @@ export function useBooking(id: string | null) {
     loading: true,
     error: null,
   })
+  const [fetchCount, setFetchCount] = useState(0)
 
   useEffect(() => {
     if (!id) {
@@ -112,8 +113,9 @@ export function useBooking(id: string | null) {
         const message = error instanceof Error ? error.message : 'Failed to fetch booking'
         setState({ data: null, loading: false, error: message })
       })
-  }, [id])
+  }, [id, fetchCount])
 
+  const refetch = useCallback(() => setFetchCount((count) => count + 1), [])
   const [paymentWait, setPaymentWait] = useState<PaymentWait>(null)
   const waitForConfirmation = useCallback(() => setPaymentWait('checking'), [])
   const isWaiting = paymentWait !== null
@@ -149,7 +151,7 @@ export function useBooking(id: string | null) {
     }
   }, [id, isWaiting])
 
-  return { ...state, paymentWait, waitForConfirmation }
+  return { ...state, refetch, paymentWait, waitForConfirmation }
 }
 
 /**

@@ -656,6 +656,21 @@ describe('VenueDesignEditorial availability calendar', () => {
     expect(within(reopened).getByLabelText('Phone')).toHaveValue('323-555-0100')
   })
 
+  it('on phones, opens the sheet without focusing a field, which would open the activity list', async () => {
+    renderRequestVenue()
+    const sheet = await openSheet()
+
+    expect(sheet).toHaveFocus()
+  })
+
+  it('uses 16px text in the message box, so iPhones do not zoom in on it', async () => {
+    renderRequestVenue()
+    const message = within(await openSheet()).getByLabelText('Message to host (optional)')
+
+    expect(message).toHaveClass('text-base', 'md:text-sm')
+    expect(message).not.toHaveClass('text-sm')
+  })
+
   it('prefills the phone saved on the profile', async () => {
     mockCurrentUser = { id: 'user-1', email: 'user@example.com', phone: '323-555-0111' }
     renderRequestVenue()
