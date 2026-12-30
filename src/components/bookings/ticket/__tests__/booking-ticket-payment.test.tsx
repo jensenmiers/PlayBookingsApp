@@ -72,7 +72,6 @@ describe('BookingTicket after an in-app payment', () => {
     expect(screen.getByText('Payment received')).toBeInTheDocument()
     expect(screen.queryByText('Awaiting payment')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Pay/ })).not.toBeInTheDocument()
-    // Cancelling before the webhook records the payment would not refund it.
     expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Confirm' })).not.toBeInTheDocument()
   }

@@ -102,7 +102,6 @@ export function getTicketState(
   if (paymentWait) {
     return {
       canPay: false,
-      // Until the webhook records the payment, cancelling would not refund it.
       canCancel: false,
       isPast,
       insuranceGated: false,
