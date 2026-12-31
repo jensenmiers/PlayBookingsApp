@@ -318,6 +318,15 @@ export function useRequestToBookForm({
     phone: phone.trim(),
   })
 
+  // Saved together, so a reload never pairs a kept date with a default time.
+  const chooseTime = (changes: Partial<RequestTimeValues>) => {
+    const chosen = { date, startTime, endTime, ...changes }
+    setDate(chosen.date)
+    setStartTime(chosen.startTime)
+    setEndTime(chosen.endTime)
+    saveRequestDraft(venue.id, chosen)
+  }
+
   // Saved as the renter types. An effect watching these fields would save the empty form before it is restored.
   const changeActivityChoice = (value: string) => {
     setActivityChoice(value)
@@ -339,6 +348,8 @@ export function useRequestToBookForm({
     saveRequestDraft(venue.id, { phone: value })
   }
 
+  const hasInitialTime = Boolean(initial)
+
   // Runs after mount to match the server's HTML, and before the sign-in restore below so that one wins.
   useEffect(() => {
     const draft = readRequestDraft(venue.id)
@@ -348,7 +359,13 @@ export function useRequestToBookForm({
     if (draft.activityOther) setActivityOther(draft.activityOther)
     if (draft.notes) setNotes(draft.notes)
     if (draft.phone) setPhoneInput(draft.phone)
-  }, [venue.id])
+    // The request page takes its time from the address instead.
+    if (!hasInitialTime && isDate(draft.date) && isTime(draft.startTime) && isTime(draft.endTime)) {
+      setDate(draft.date)
+      setStartTime(draft.startTime)
+      setEndTime(draft.endTime)
+    }
+  }, [venue.id, hasInitialTime])
 
   const handleResumeRequest = useCallback((state: RequestToBookResumeState) => {
     setDate(state.date)
@@ -364,7 +381,9 @@ export function useRequestToBookForm({
     }
     setNotes(state.notes)
     // The phone is left out: it can be the one from the profile.
-    saveRequestDraft(venue.id, { notes: state.notes })
+    saveRequestDraft(venue.id, {
+      date: state.date, startTime: state.startTime, endTime: state.endTime, notes: state.notes,
+    })
     if (state.phone) setPhoneInput(state.phone)
     setError(null)
     // A time that is now too soon has to be changed first, so stay on the time fields.
@@ -382,16 +401,18 @@ export function useRequestToBookForm({
     const options = getEndTimes(nextDate, timeToMinutes(nextStart), rules)
     if (!options.length) return
     const duration = Number.isInteger(hours) && hours > 0 ? hours : 1
-    setDate(nextDate)
-    setStartTime(nextStart)
-    setEndTime(options[Math.min(duration, options.length) - 1])
+    chooseTime({
+      date: nextDate,
+      startTime: nextStart,
+      endTime: options[Math.min(duration, options.length) - 1],
+    })
     setError(null)
   }
 
   const changeStartTime = (value: string) => moveTo(date, value)
 
   const changeDate = (value: string) => {
-    setDate(value)
+    chooseTime({ date: value })
     setError(null)
   }
 
@@ -423,9 +444,11 @@ export function useRequestToBookForm({
   const applyHint = (hint: OperatingHourWindow) => {
     const acceptedDate = getHintDate(hint, new Date())
     if (!acceptedDate) return
-    setDate(acceptedDate)
-    setStartTime(hint.start_time.slice(0, 5))
-    setEndTime(hint.end_time.slice(0, 5))
+    chooseTime({
+      date: acceptedDate,
+      startTime: hint.start_time.slice(0, 5),
+      endTime: hint.end_time.slice(0, 5),
+    })
     setError(null)
     posthog.capture('request_hint_tapped', { venue_id: venue.id, day_of_week: hint.day_of_week })
   }
@@ -523,7 +546,7 @@ export function useRequestToBookForm({
     startTime,
     changeStartTime,
     endTime,
-    setEndTime,
+    setEndTime: (value: string) => chooseTime({ endTime: value }),
     startOptions,
     endOptions,
     startProblem,

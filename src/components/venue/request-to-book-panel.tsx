@@ -127,6 +127,7 @@ export function RequestToBookPanel({
                 <Button type="button" className="w-full" onClick={handleSend} disabled={form.sending}>
                   {form.sending ? 'Sending...' : 'Send request'}
                 </Button>
+                <CopyRequestLink form={form} venuePath={pathname} />
               </div>
             </>
           )}
