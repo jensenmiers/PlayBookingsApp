@@ -63,4 +63,29 @@ describe('buildVenueFaqs', () => {
       a: 'You can book up to 30 days in advance.',
     }))
   })
+
+  it('tells renters at request-only venues when they will get an answer', () => {
+    const [reserve] = buildVenueFaqs(createMockVenue({ booking_mode: 'request_to_book' }))
+
+    expect(reserve.a).toBe(
+      "Pick a time and send a request. We'll check with the venue and email you an answer within 24 hours."
+    )
+  })
+
+  it('leaves out what the First Presbyterian page already says in its essentials', () => {
+    const questions = buildVenueFaqs(
+      createMockVenue({
+        id: '4dcff5d1-df04-4081-97dd-2aad958c0c40',
+        booking_mode: 'request_to_book',
+        insurance_required: true,
+      }),
+      { min_advance_booking_days: 1 }
+    ).map((faq) => faq.q)
+
+    expect(questions).toEqual([
+      'How do I reserve this space?',
+      'What amenities are included?',
+      'What is the cancellation policy?',
+    ])
+  })
 })

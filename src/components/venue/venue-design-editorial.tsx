@@ -22,6 +22,7 @@ import { formatTime, getDateStringInTimeZone, addDaysToDateString, parseLocalDat
 import { getBookingModeDisplay, resolveVenueBookingMode } from '@/lib/booking-mode'
 import { getCurrentRelativeUrl, peekAuthResumeStateForReturnTo } from '@/lib/auth/authResume'
 import { useSlotBookingAuthResume } from '@/lib/auth/useAuthResume'
+import { getVenueEssentials } from '@/lib/venueEssentials'
 import { buildVenuePlanningFact } from '@/lib/venuePlanning'
 import type { RequestSchedule } from '@/services/requestWindowService'
 import type { Venue } from '@/types'
@@ -153,6 +154,7 @@ export function VenueDesignEditorial({
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null)
   const fullBookingModeDisplay = getBookingModeDisplay(venue, 'full')
   const planningFact = buildVenuePlanningFact({ bookingMode, policy: venueAdminConfig })
+  const essentials = getVenueEssentials(venue)
   const venueQuickFacts = [
     {
       label: 'Rate',
@@ -347,31 +349,47 @@ export function VenueDesignEditorial({
           {/* Quick Facts */}
           <section>
             <h2 className="font-serif text-xl text-secondary-50 mb-m">Good to know</h2>
-            <div className="grid gap-s sm:grid-cols-2">
-              {venueQuickFacts.map((fact) => (
-                <div
-                  key={fact.label}
-                  className="rounded-xl border border-secondary-50/10 bg-secondary-800/45 p-l"
-                >
-                  <div className="flex items-start gap-m">
-                    <div className="flex h-xl w-xl flex-shrink-0 items-center justify-center rounded-full bg-secondary-50/10 text-secondary-50/70">
-                      <FontAwesomeIcon icon={fact.icon} className="text-xs" />
-                    </div>
-                    <div>
-                      <div className="text-xs font-medium uppercase tracking-wide text-secondary-50/40">
-                        {fact.label}
+            {essentials ? (
+              <div className="space-y-xs text-secondary-50/70 leading-relaxed">
+                <GoogleMapsLink
+                  address={venue.address}
+                  city={venue.city}
+                  state={venue.state}
+                  zipCode={venue.zip_code}
+                  className="text-left text-secondary-50/70"
+                  showIcon={false}
+                  showArrow
+                />
+                <p>{essentials.entrance}</p>
+                <p>{essentials.parking} ${venue.hourly_rate}/hr. {planningFact.value}.</p>
+              </div>
+            ) : (
+              <div className="grid gap-s sm:grid-cols-2">
+                {venueQuickFacts.map((fact) => (
+                  <div
+                    key={fact.label}
+                    className="rounded-xl border border-secondary-50/10 bg-secondary-800/45 p-l"
+                  >
+                    <div className="flex items-start gap-m">
+                      <div className="flex h-xl w-xl flex-shrink-0 items-center justify-center rounded-full bg-secondary-50/10 text-secondary-50/70">
+                        <FontAwesomeIcon icon={fact.icon} className="text-xs" />
                       </div>
-                      <div className="mt-xs text-sm font-semibold text-secondary-50">
-                        {fact.value}
-                      </div>
-                      <div className="mt-xxs text-xs text-secondary-50/50">
-                        {fact.detail}
+                      <div>
+                        <div className="text-xs font-medium uppercase tracking-wide text-secondary-50/40">
+                          {fact.label}
+                        </div>
+                        <div className="mt-xs text-sm font-semibold text-secondary-50">
+                          {fact.value}
+                        </div>
+                        <div className="mt-xxs text-xs text-secondary-50/50">
+                          {fact.detail}
+                        </div>
                       </div>
                     </div>
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </section>
 
           {/* About */}
@@ -402,7 +420,7 @@ export function VenueDesignEditorial({
           )}
 
           {/* Insurance Notice */}
-          {venue.insurance_required && (
+          {venue.insurance_required && !essentials && (
             <section className="flex items-start gap-m p-l bg-accent-400/5 rounded-xl border border-accent-400/10">
               <FontAwesomeIcon icon={faShield} className="text-accent-400 mt-xxs" />
               <div>
@@ -455,18 +473,20 @@ export function VenueDesignEditorial({
           </section>
 
           {/* Location */}
-          <section>
-            <h2 className="font-serif text-xl text-secondary-50 mb-m">Location</h2>
-            <GoogleMapsLink
-              address={venue.address}
-              city={venue.city}
-              state={venue.state}
-              zipCode={venue.zip_code}
-              variant="default"
-              showArrow
-              stackAddressOnMobile
-            />
-          </section>
+          {!essentials && (
+            <section>
+              <h2 className="font-serif text-xl text-secondary-50 mb-m">Location</h2>
+              <GoogleMapsLink
+                address={venue.address}
+                city={venue.city}
+                state={venue.state}
+                zipCode={venue.zip_code}
+                variant="default"
+                showArrow
+                stackAddressOnMobile
+              />
+            </section>
+          )}
         </div>
       </div>
 

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { BookingTicket } from '../booking-ticket'
 
 const mockApi = { getBooking: jest.fn(), cancelBooking: jest.fn(), confirmBooking: jest.fn() }
@@ -19,7 +19,10 @@ jest.mock('@/lib/api/bookings', () => ({
     confirmBooking: (...args: unknown[]) => mockApi.confirmBooking(...args),
   },
 }))
-jest.mock('@/hooks/useVenues', () => ({ useVenue: (id: string | null) => ({ data: id ? mockVenue : null }) }))
+let mockVenueResult: { data: typeof mockVenue | null; error: string | null }
+jest.mock('@/hooks/useVenues', () => ({
+  useVenue: (id: string | null) => (id ? mockVenueResult : { data: null, error: null }),
+}))
 jest.mock('next/navigation', () => ({ useRouter: () => ({ push: jest.fn() }) }))
 jest.mock('posthog-js/react', () => ({ usePostHog: () => ({ capture: jest.fn() }) }))
 jest.mock('@/components/payments/payment-modal', () => ({ PaymentModal: () => null }))
@@ -31,6 +34,7 @@ describe('BookingTicket', () => {
   beforeEach(() => {
     jest.clearAllMocks()
     status = 'pending'
+    mockVenueResult = { data: mockVenue, error: null }
     mockApi.getBooking.mockImplementation(async () => ({
       id: 'booking-1',
       venue_id: 'venue-1',
@@ -40,6 +44,8 @@ describe('BookingTicket', () => {
       end_time: '10:00:00',
       recurring_type: 'none',
       total_amount: 100,
+      insurance_required: true,
+      insurance_approved: false,
       status,
     }))
     mockApi.cancelBooking.mockImplementation(async () => {
@@ -68,6 +74,37 @@ describe('BookingTicket', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     fireEvent.click(screen.getByRole('button', { name: 'Cancel Booking' }))
   }
+
+  const ticket = () => (
+    <BookingTicket bookingId="booking-1" isRenter isVenueOwner={false} isAdmin={false} />
+  )
+  const settle = () => act(async () => {})
+
+  it('waits for the venue before saying what the request needs', async () => {
+    mockVenueResult = { data: null, error: null }
+    const { rerender } = render(ticket())
+    await settle()
+
+    expect(mockApi.getBooking).toHaveBeenCalled()
+    expect(screen.queryByText(/insurance/i)).not.toBeInTheDocument()
+    expect(screen.queryByText('Pending')).not.toBeInTheDocument()
+
+    mockVenueResult = { data: mockVenue, error: null }
+    rerender(ticket())
+
+    expect(screen.getByText('Request sent')).toBeInTheDocument()
+    expect(screen.queryByText(/insurance/i)).not.toBeInTheDocument()
+  })
+
+  it('still lets the renter cancel, without insurance claims, when the venue fails to load', async () => {
+    mockVenueResult = { data: null, error: 'Failed to fetch venue' }
+    render(ticket())
+    await settle()
+
+    expect(screen.getByText('Pending')).toBeInTheDocument()
+    expect(screen.queryByText(/insurance/i)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
+  })
 
   it('shows the booking as cancelled, with nothing left to cancel', async () => {
     await renderTicket()

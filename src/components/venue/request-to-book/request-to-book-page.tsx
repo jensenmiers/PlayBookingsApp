@@ -14,6 +14,8 @@ import {
   CopyRequestLink,
   RequestDetailsFields,
   RequestFormError,
+  RequestInsuranceNote,
+  RequestIntro,
   RequestPriceSummary,
   RequestSuccess,
   RequestTimeFields,
@@ -45,9 +47,7 @@ export function RequestToBookPage({
           <div className="space-y-xl">
             <div className="space-y-xs">
               <h1 className="font-serif text-3xl text-secondary-50 sm:text-4xl">Request to book</h1>
-              <p className="text-sm text-secondary-50/60">
-                You won&apos;t be charged. The venue confirms by email, usually within 24 hours.
-              </p>
+              <RequestIntro />
             </div>
 
             <section className="space-y-l">
@@ -57,6 +57,7 @@ export function RequestToBookPage({
               <RequestDetailsFields form={form} />
             </section>
 
+            <RequestInsuranceNote venue={venue} />
             <RequestFormError message={form.error} />
             <Button type="button" className="w-full sm:w-auto sm:min-w-[16rem]" onClick={() => void form.submit()} disabled={form.sending}>
               {form.sending ? 'Sending...' : 'Send request'}
