@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { usePostHog } from 'posthog-js/react'
 import { useAuthModal } from '@/contexts/AuthModalContext'
 import { useCreateBooking } from '@/hooks/useBookings'
@@ -47,6 +47,7 @@ const DEFAULT_DATE_SEARCH_DAYS = 14
 const HINT_SEARCH_WEEKS = 8
 // Keeps the offered times valid while the renter fills in the form and signs in.
 const FORM_FILL_MARGIN_MS = 30 * 60 * 1000
+const CLOCK_REFRESH_INTERVAL_MS = 30_000
 // Used only when the venue has no operating hours configured at all.
 const DEFAULT_OPEN_WINDOW = { open: 6 * 60, close: 23 * 60 }
 const LAST_START_OF_DAY = 23 * 60
@@ -137,17 +138,18 @@ function getPolicyProblem(date: string, start: number, config: VenueAdminConfig,
   return violation.code === 'blackout' || violation.code === 'holiday' ? 'closed' : 'too_soon'
 }
 
-function getStartProblem(date: string, start: number, rules: RequestRules): StartProblem | null {
+function getStartProblem(date: string, start: number, rules: RequestRules, now: Date = new Date()): StartProblem | null {
   if (!getEndTimes(date, start, rules).length) return 'closed'
-  return getPolicyProblem(date, start, rules.config, new Date())
+  return getPolicyProblem(date, start, rules.config, now)
 }
 
 /** The starts to offer on this date, and why there are none when the day has nothing left. */
 function getOfferedStarts(
   date: string,
-  rules: RequestRules
+  rules: RequestRules,
+  now: Date = new Date()
 ): { starts: number[]; dayProblem: StartProblem | null } {
-  const submitBy = new Date(Date.now() + FORM_FILL_MARGIN_MS)
+  const submitBy = new Date(now.getTime() + FORM_FILL_MARGIN_MS)
   const windows = getOpenWindows(date, rules)
   const eligible = (start: number) => !getPolicyProblem(date, start, rules.config, submitBy)
   const starts = windows.flatMap(getStarts).filter(eligible)
@@ -169,8 +171,8 @@ function getClosest(starts: number[], preferredTime: string): string | null {
 }
 
 /** The 1 hour start closest to 6 PM that the venue would accept on this date, or null when there is none. */
-function getDefaultStart(date: string, rules: RequestRules): string | null {
-  return getClosest(getOfferedStarts(date, rules).starts, DEFAULT_START_TIME)
+function getDefaultStart(date: string, rules: RequestRules, now: Date = new Date()): string | null {
+  return getClosest(getOfferedStarts(date, rules, now).starts, DEFAULT_START_TIME)
 }
 
 interface Opening {
@@ -179,13 +181,13 @@ interface Opening {
 }
 
 /** The first date with a time the venue would accept, or null when there is none soon. */
-function getNextOpening(fromDate: string, rules: RequestRules): Opening | null {
+function getNextOpening(fromDate: string, rules: RequestRules, now: Date = new Date()): Opening | null {
   // Search past the synced dates too, so a fully booked schedule still leads somewhere.
   const publishedThrough = rules.schedule?.publishedThrough ?? fromDate
   const searchFrom = publishedThrough > fromDate ? publishedThrough : fromDate
   const searchUntil = addDaysToDateString(searchFrom, DEFAULT_DATE_SEARCH_DAYS)
   for (let date = fromDate; date < searchUntil; date = addDaysToDateString(date, 1)) {
-    const startTime = getDefaultStart(date, rules)
+    const startTime = getDefaultStart(date, rules, now)
     if (startTime) return { date, startTime }
   }
   return null
@@ -195,8 +197,11 @@ function getNextOpening(fromDate: string, rules: RequestRules): Opening | null {
  * The synced windows that can still be requested, each trimmed to start at the first half hour
  * that leaves enough notice.
  */
-export function getRequestableWindows(rules: RequestRules): Array<OpenWindow & { date: string }> {
-  const submitBy = new Date(Date.now() + FORM_FILL_MARGIN_MS)
+export function getRequestableWindows(
+  rules: RequestRules,
+  now: Date = new Date()
+): Array<OpenWindow & { date: string }> {
+  const submitBy = new Date(now.getTime() + FORM_FILL_MARGIN_MS)
   const dates = Array.from(new Set(rules.schedule?.windows.map(({ date }) => date)))
   return dates.flatMap((date) => getOpenWindows(date, rules).flatMap(({ open, close }) => {
     for (let start = open; start + 60 <= close; start = roundUpToGranularity(start + 1)) {
@@ -207,21 +212,43 @@ export function getRequestableWindows(rules: RequestRules): Array<OpenWindow & {
 }
 
 /** The open time closest to one that can't be requested: the same day, then the nearest synced window. */
-function getNearestOpening(wanted: Opening, fromDate: string, rules: RequestRules): Opening | null {
+function getNearestOpening(
+  wanted: Opening,
+  fromDate: string,
+  rules: RequestRules,
+  now: Date = new Date(),
+  requestableWindows: Array<OpenWindow & { date: string }> = getRequestableWindows(rules, now)
+): Opening | null {
   const distance = (date: string) => Math.abs(Date.parse(date) - Date.parse(wanted.date))
-  const syncedDates = getRequestableWindows(rules)
-    .map(({ date }) => date)
+  const syncedDates = Array.from(new Set(requestableWindows.map(({ date }) => date)))
     .sort((a, b) => distance(a) - distance(b))
   for (const date of [wanted.date, ...syncedDates]) {
-    const startTime = getClosest(getOfferedStarts(date, rules).starts, wanted.startTime)
+    const startTime = getClosest(getOfferedStarts(date, rules, now).starts, wanted.startTime)
     if (startTime) return { date, startTime }
   }
-  return getNextOpening(fromDate, rules)
+  return getNextOpening(fromDate, rules, now)
 }
 
 function nextDateForWeekday(fromDate: string, weekday: number): string {
   const offset = (weekday - getDayOfWeek(fromDate) + 7) % 7
   return addDaysToDateString(fromDate, offset)
+}
+
+function getHintDate(
+  hint: OperatingHourWindow,
+  at: Date,
+  today: string,
+  minimumRequestDate: string,
+  config: VenueAdminConfig
+): string | undefined {
+  // Start from tomorrow at the earliest, so a hint never lands on a time that has already passed today.
+  const tomorrow = addDaysToDateString(today, 1)
+  const searchFrom = minimumRequestDate > tomorrow ? minimumRequestDate : tomorrow
+  const firstDate = nextDateForWeekday(searchFrom, hint.day_of_week)
+  const hintStart = timeToMinutes(hint.start_time)
+  const submitBy = new Date(at.getTime() + FORM_FILL_MARGIN_MS)
+  return Array.from({ length: HINT_SEARCH_WEEKS }, (_, week) => addDaysToDateString(firstDate, week * 7))
+    .find((hintDate) => !getPolicyProblem(hintDate, hintStart, config, submitBy))
 }
 
 function isAuthenticationError(message: string): boolean {
@@ -251,11 +278,47 @@ export function useRequestToBookForm({
   initial?: Partial<RequestTimeValues>
   onResumed?: () => void
 }) {
-  const now = new Date()
-  const today = getDateStringInTimeZone(now, PLATFORM_TIME_ZONE)
-  const minimumRequestDate = getMinimumAdvanceDate(today, venueAdminConfig)
-  const config = normalizeVenueAdminConfig(venue.id, venueAdminConfig)
-  const rules: RequestRules = { config, schedule }
+  const [clockNow, setClockNow] = useState(() => new Date())
+  const syncClock = useCallback(() => {
+    const current = new Date()
+    setClockNow((prev) => (prev.getTime() === current.getTime() ? prev : current))
+    return current
+  }, [])
+  const refreshClockIfStale = useCallback(() => {
+    const current = new Date()
+    setClockNow((prev) => {
+      const elapsed = current.getTime() - prev.getTime()
+      return elapsed < 0 || elapsed >= CLOCK_REFRESH_INTERVAL_MS ? current : prev
+    })
+  }, [])
+
+  useEffect(() => {
+    const onFocus = () => {
+      syncClock()
+    }
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        syncClock()
+      }
+    }
+    window.addEventListener('focus', onFocus)
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    return () => {
+      window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+    }
+  }, [syncClock])
+
+  const today = useMemo(() => getDateStringInTimeZone(clockNow, PLATFORM_TIME_ZONE), [clockNow])
+  const minimumRequestDate = useMemo(
+    () => getMinimumAdvanceDate(today, venueAdminConfig),
+    [today, venueAdminConfig]
+  )
+  const config = useMemo(
+    () => normalizeVenueAdminConfig(venue.id, venueAdminConfig),
+    [venue.id, venueAdminConfig]
+  )
+  const rules = useMemo<RequestRules>(() => ({ config, schedule }), [config, schedule])
 
   const { user } = useCurrentUser()
   const posthog = usePostHog()
@@ -266,8 +329,8 @@ export function useRequestToBookForm({
   const [defaults] = useState(() => {
     // A shared date is kept even when it can no longer be requested, so the renter chooses what replaces it.
     const { date, startTime } = isDate(initial?.date)
-      ? { date: initial.date, startTime: getDefaultStart(initial.date, rules) }
-      : getNextOpening(minimumRequestDate, rules) ?? { date: minimumRequestDate, startTime: null }
+      ? { date: initial.date, startTime: getDefaultStart(initial.date, rules, clockNow) }
+      : getNextOpening(minimumRequestDate, rules, clockNow) ?? { date: minimumRequestDate, startTime: null }
     return { date, startTime: isTime(initial?.startTime) ? initial.startTime : startTime ?? DEFAULT_START_TIME }
   })
   const [date, setDate] = useState(defaults.date)
@@ -288,20 +351,37 @@ export function useRequestToBookForm({
   const hours = (timeToMinutes(endTime) - startMinutes) / 60
   const estimatedTotal = hours > 0 ? venue.hourly_rate * hours : 0
 
-  const { starts, dayProblem } = date ? getOfferedStarts(date, rules) : { starts: [], dayProblem: null }
-  const startProblem = date ? getStartProblem(date, startMinutes, rules) : 'closed'
-  const endOptions = startProblem ? [] : getEndTimes(date, startMinutes, rules)
+  const { starts, dayProblem } = useMemo(
+    () => (date ? getOfferedStarts(date, rules, clockNow) : { starts: [], dayProblem: null }),
+    [date, rules, clockNow]
+  )
+  const { startProblem, endOptions } = useMemo(() => {
+    if (!date) return { startProblem: 'closed' as StartProblem, endOptions: [] as string[] }
+    const availableEnds = getEndTimes(date, startMinutes, rules)
+    if (!availableEnds.length) return { startProblem: 'closed' as StartProblem, endOptions: [] as string[] }
+    const problem = getPolicyProblem(date, startMinutes, rules.config, clockNow)
+    return problem
+      ? { startProblem: problem, endOptions: [] as string[] }
+      : { startProblem: null, endOptions: availableEnds }
+  }, [date, startMinutes, rules, clockNow])
   // Keep the usual on-the-hour choices and include the current start while the server would accept it.
-  const options = new Set(starts.map(pickerTime))
-  if (!startProblem) options.add(startTime)
-  const startOptions = Array.from(options).sort()
+  const startOptions = useMemo(() => {
+    const options = new Set(starts.map(pickerTime))
+    if (!startProblem) options.add(startTime)
+    return Array.from(options).sort()
+  }, [starts, startProblem, startTime])
   const unavailableDay = startOptions.length ? null : dayProblem
   const outsideOpenHours = Boolean(date) && !unavailableDay
     && (startProblem === 'closed' || (!startProblem && endTime > endOptions[endOptions.length - 1]))
-  const nextOpening = date && (unavailableDay || startProblem || outsideOpenHours)
-    ? getNearestOpening({ date, startTime }, minimumRequestDate, rules)
-    : null
-  const openWindows = getRequestableWindows(rules)
+  const openWindows = useMemo(() => getRequestableWindows(rules, clockNow), [rules, clockNow])
+  const nextOpening = useMemo(
+    () => (
+      date && (unavailableDay || startProblem || outsideOpenHours)
+        ? getNearestOpening({ date, startTime }, minimumRequestDate, rules, clockNow, openWindows)
+        : null
+    ),
+    [date, unavailableDay, startProblem, outsideOpenHours, startTime, minimumRequestDate, rules, clockNow, openWindows]
+  )
   const publishedThrough = schedule?.publishedThrough ?? null
   // A schedule that failed to load is null, so it is never reported as unpublished.
   const scheduleNotPublished = Boolean(schedule && date) && !unavailableDay
@@ -325,6 +405,7 @@ export function useRequestToBookForm({
     setStartTime(chosen.startTime)
     setEndTime(chosen.endTime)
     saveRequestDraft(venue.id, chosen)
+    refreshClockIfStale()
   }
 
   // Saved as the renter types. An effect watching these fields would save the empty form before it is restored.
@@ -387,9 +468,9 @@ export function useRequestToBookForm({
     if (state.phone) setPhoneInput(state.phone)
     setError(null)
     // A time that is now too soon has to be changed first, so stay on the time fields.
-    const resumedRules = { config: normalizeVenueAdminConfig(venue.id, venueAdminConfig), schedule }
-    if (!getStartProblem(state.date, timeToMinutes(state.startTime), resumedRules)) onResumed?.()
-  }, [onResumed, venue.id, venueAdminConfig, schedule, setDate, setStartTime, setEndTime, setActivityChoice, setActivityOther, setNotes, setPhoneInput, setError])
+    const liveNow = syncClock()
+    if (!getStartProblem(state.date, timeToMinutes(state.startTime), rules, liveNow)) onResumed?.()
+  }, [onResumed, rules, syncClock, venue.id])
 
   useRequestToBookAuthResume({
     venueId: venue.id,
@@ -425,24 +506,23 @@ export function useRequestToBookForm({
     if (start) moveTo(window.date, start)
   }
 
-  const getHintDate = (hint: OperatingHourWindow, at: Date) => {
-    // Start from tomorrow at the earliest, so a hint never lands on a time that has already passed today.
-    const tomorrow = addDaysToDateString(today, 1)
-    const searchFrom = minimumRequestDate > tomorrow ? minimumRequestDate : tomorrow
-    const firstDate = nextDateForWeekday(searchFrom, hint.day_of_week)
-    const hintStart = timeToMinutes(hint.start_time)
-    const submitBy = new Date(at.getTime() + FORM_FILL_MARGIN_MS)
-    return Array.from({ length: HINT_SEARCH_WEEKS }, (_, week) => addDaysToDateString(firstDate, week * 7))
-      .find((hintDate) => !getPolicyProblem(hintDate, hintStart, config, submitBy))
-  }
-
   // The synced schedule replaces the usual hours, which can point at days it does not have.
-  const hintWindows = publishedThrough
-    ? []
-    : (venueAdminConfig?.request_hint_windows ?? []).filter((hint) => getHintDate(hint, now))
+  const hintWindows = useMemo(
+    () => (
+      publishedThrough
+        ? []
+        : (venueAdminConfig?.request_hint_windows ?? []).filter((hint) =>
+            getHintDate(hint, clockNow, today, minimumRequestDate, config)
+          )
+    ),
+    [publishedThrough, venueAdminConfig, clockNow, today, minimumRequestDate, config]
+  )
 
   const applyHint = (hint: OperatingHourWindow) => {
-    const acceptedDate = getHintDate(hint, new Date())
+    const liveNow = syncClock()
+    const liveToday = getDateStringInTimeZone(liveNow, PLATFORM_TIME_ZONE)
+    const liveMinimumRequestDate = getMinimumAdvanceDate(liveToday, venueAdminConfig)
+    const acceptedDate = getHintDate(hint, liveNow, liveToday, liveMinimumRequestDate, config)
     if (!acceptedDate) return
     chooseTime({
       date: acceptedDate,
@@ -453,27 +533,27 @@ export function useRequestToBookForm({
     posthog.capture('request_hint_tapped', { venue_id: venue.id, day_of_week: hint.day_of_week })
   }
 
-  const getTimeError = (): string | null => {
+  const getTimeError = (at: Date): string | null => {
     if (!date) return 'Choose a date'
     // Checked again on tap: the cutoff may have passed since the last render.
-    const problem = getStartProblem(date, startMinutes, rules)
-    const currentDayProblem = problem && getOfferedStarts(date, rules).dayProblem
+    const problem = getStartProblem(date, startMinutes, rules, at)
+    const currentDayProblem = problem && getOfferedStarts(date, rules, at).dayProblem
     if (currentDayProblem) return currentDayProblem === 'too_soon' ? 'Choose a later date' : 'Choose another date'
     if (problem === 'too_soon') return 'Choose a later start time'
     if (problem) return 'Choose a start time when the venue is open'
-    if (!endOptions.includes(endTime)) return `Pick an end time after ${formatTime(startTime)}`
+    if (!getEndTimes(date, startMinutes, rules).includes(endTime)) return `Pick an end time after ${formatTime(startTime)}`
     return null
   }
 
   /** Checks the date and times only, for the venue page card's "Request a time" step. */
   const checkTime = (): boolean => {
-    const timeError = getTimeError()
+    const timeError = getTimeError(syncClock())
     setError(timeError)
     return !timeError
   }
 
   const submit = async (): Promise<boolean> => {
-    const validationError = getTimeError()
+    const validationError = getTimeError(syncClock())
       || (!activity ? (activityChoice === OTHER_ACTIVITY ? 'Describe what you are planning' : 'Choose what you are planning') : null)
     if (validationError) {
       setError(validationError)
