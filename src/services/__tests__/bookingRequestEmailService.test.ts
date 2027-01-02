@@ -58,6 +58,9 @@ describe('BookingRequestEmailService', () => {
     )
     expect(adminPayload.text).toContain('NEW COURT REQUEST: ACTION NEEDED')
     expect(adminPayload.text).toContain('Sam Rivera wants to book First Presbyterian Church of Hollywood.')
+    expect(adminPayload.text).toContain(
+      "They are not booked yet. They've been told they'll get an answer by email within 24 hours."
+    )
     expect(adminPayload.text).toContain('Estimate: $120.00 at $60.00/hr. No payment taken.')
     expect(adminPayload.text).toContain('Email:  renter@example.com')
     expect(adminPayload.text).toContain('Phone:  323-555-0100')
@@ -132,7 +135,7 @@ describe('BookingRequestEmailService', () => {
     expect(receiptPayload.bcc).toEqual(['jensen@playbookings.com', 'jensenmiers@gmail.com'])
     expect(receiptPayload.replyTo).toBe('jensen@playbookings.com')
     expect(receiptPayload.text).toContain("You're not booked yet")
-    expect(receiptPayload.text).toContain('within 24 hours')
+    expect(receiptPayload.text).toContain("We'll check with the venue and email you an answer within 24 hours.")
     expect(receiptPayload.text).toContain('$120.00 (no payment taken)')
     expect(receiptPayload.subject).toBe('Request received: First Presbyterian Church of Hollywood, Saturday, November 28, 2026')
     expect(receiptPayload.text).toContain('Date: Saturday, November 28, 2026')

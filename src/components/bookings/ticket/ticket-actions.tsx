@@ -110,12 +110,6 @@ export function TicketActions({
         </Link>
       )}
 
-      {ticketState.primaryAction === 'waiting' && (
-        <div className="text-center py-m text-secondary-50/40 text-sm">
-          Awaiting owner confirmation...
-        </div>
-      )}
-
       {/* Add to Calendar — confirmed, upcoming bookings */}
       {booking.status === 'confirmed' && !ticketState.isPast && (
         <Button variant="outline" size="lg" className="w-full" onClick={handleAddToCalendar}>

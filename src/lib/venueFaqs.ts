@@ -1,5 +1,7 @@
 import type { Venue } from '@/types'
 import { resolveVenueBookingMode } from '@/lib/booking-mode'
+import { REQUEST_REPLY_PROMISE } from '@/lib/requestReplyCopy'
+import { getVenueEssentials } from '@/lib/venueEssentials'
 import { buildVenuePlanningFact, type VenuePlanningPolicy } from '@/lib/venuePlanning'
 
 export interface VenueFaq {
@@ -14,6 +16,8 @@ export function buildVenueFaqs(
 ): VenueFaq[] {
   const faqs: VenueFaq[] = []
   const bookingMode = resolveVenueBookingMode(venue)
+  // The page already gives the rate, notice and address, and explains insurance before sending.
+  const hasEssentials = getVenueEssentials(venue) !== null
 
   // --- Booking ---
   if (bookingMode === 'instant_slots') {
@@ -26,7 +30,7 @@ export function buildVenueFaqs(
     faqs.push({
       group: 'Booking',
       q: 'How do I reserve this space?',
-      a: 'Request your preferred time and PlayBookings will follow up after reviewing your request.',
+      a: `Pick a time and send a request. ${REQUEST_REPLY_PROMISE}`,
     })
   } else {
     faqs.push({
@@ -36,26 +40,30 @@ export function buildVenueFaqs(
     })
   }
 
-  const rate = venue.hourly_rate
-  faqs.push({
-    group: 'Booking',
-    q: 'What does it cost?',
-    a: `The hourly rate is $${rate}/hr.`,
-  })
+  if (!hasEssentials) {
+    const rate = venue.hourly_rate
+    faqs.push({
+      group: 'Booking',
+      q: 'What does it cost?',
+      a: `The hourly rate is $${rate}/hr.`,
+    })
 
-  const planningFact = buildVenuePlanningFact({ bookingMode, policy: venueAdminConfig })
-  faqs.push({
-    group: 'Booking',
-    q: planningFact.value.includes('at least') ? 'How much notice do I need?' : 'How far in advance can I book?',
-    a: `${planningFact.value}. ${planningFact.detail}.`,
-  })
+    const planningFact = buildVenuePlanningFact({ bookingMode, policy: venueAdminConfig })
+    faqs.push({
+      group: 'Booking',
+      q: planningFact.value.includes('at least') ? 'How much notice do I need?' : 'How far in advance can I book?',
+      a: `${planningFact.value}. ${planningFact.detail}.`,
+    })
+  }
 
   // --- Space ---
-  faqs.push({
-    group: 'Space',
-    q: 'Where is this venue located?',
-    a: `${venue.name} is located at ${venue.address}, ${venue.city}, ${venue.state} ${venue.zip_code}.`,
-  })
+  if (!hasEssentials) {
+    faqs.push({
+      group: 'Space',
+      q: 'Where is this venue located?',
+      a: `${venue.name} is located at ${venue.address}, ${venue.city}, ${venue.state} ${venue.zip_code}.`,
+    })
+  }
 
   if (venue.amenities && venue.amenities.length > 0) {
     const list = venue.amenities.join(', ')
@@ -75,13 +83,13 @@ export function buildVenueFaqs(
   }
 
   // --- Policies ---
-  if (venue.insurance_required) {
+  if (venue.insurance_required && !hasEssentials) {
     faqs.push({
       group: 'Policies',
       q: 'Is insurance required?',
       a: 'Yes — this venue requires insurance, and proof must be verified before your booking is confirmed. You may be asked to provide a certificate of insurance that matches the host requirements.',
     })
-  } else {
+  } else if (!venue.insurance_required) {
     faqs.push({
       group: 'Policies',
       q: 'Is insurance required?',

@@ -1,5 +1,6 @@
 import { isPastBookingStart } from '@/utils/dateHelpers'
 import { resolveVenueBookingMode } from '@/lib/booking-mode'
+import { REQUEST_REPLY_TIME } from '@/lib/requestReplyCopy'
 import type { PaymentWait } from '@/hooks/useBookings'
 import type { Booking, Venue } from '@/types'
 
@@ -16,7 +17,7 @@ export interface TicketState {
   canCancel: boolean
   isPast: boolean
   insuranceGated: boolean
-  primaryAction: 'pay' | 'directions' | 'book-again' | 'waiting' | null
+  primaryAction: 'pay' | 'directions' | 'book-again' | null
   showAmount: 'prominent' | 'subdued'
   /** Word shown after a subdued amount. Request-to-book venues never take payment in the app. */
   amountSuffix: 'paid' | 'estimate'
@@ -31,8 +32,13 @@ export function getTicketState(
   paymentWait: PaymentWait = null
 ): TicketState {
   const isPast = isPastBookingStart(booking.date, booking.start_time)
-  const insuranceGated = booking.insurance_required && !booking.insurance_approved && booking.status === 'pending'
   const isRequestToBookVenue = venue !== null && resolveVenueBookingMode(venue) === 'request_to_book'
+  const insuranceGated =
+    venue !== null &&
+    !isRequestToBookVenue &&
+    booking.insurance_required &&
+    !booking.insurance_approved &&
+    booking.status === 'pending'
   const isRequestToBookPending = booking.status === 'pending' && isRequestToBookVenue
 
   const canPay =
@@ -52,8 +58,6 @@ export function getTicketState(
     primaryAction = 'directions'
   } else if (booking.status === 'completed' || booking.status === 'cancelled') {
     primaryAction = 'book-again'
-  } else if (booking.status === 'pending' && !canPay && !insuranceGated && !isPast) {
-    primaryAction = 'waiting'
   }
 
   const showAmount: TicketState['showAmount'] = booking.status === 'pending' ? 'prominent' : 'subdued'
@@ -66,7 +70,7 @@ export function getTicketState(
     case 'pending':
       if (isRequestToBookPending && !isPast) {
         statusLabel = 'Request sent'
-        statusDescription = "We'll email you within 24 hours once the venue confirms"
+        statusDescription = `You're not booked yet. We'll email you an answer ${REQUEST_REPLY_TIME}.`
         statusVariant = 'pending'
       } else if (insuranceGated) {
         statusLabel = 'Pending'

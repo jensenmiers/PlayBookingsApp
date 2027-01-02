@@ -35,7 +35,7 @@ export function BookingTicket({
 }: BookingTicketProps) {
   const router = useRouter()
   const { data: booking, loading, error, refetch, paymentWait, waitForConfirmation } = useBooking(bookingId)
-  const { data: venue } = useVenue(booking?.venue_id || null)
+  const { data: venue, error: venueError } = useVenue(booking?.venue_id || null)
   const [paymentModalOpen, setPaymentModalOpen] = useState(false)
 
   if (loading) return <TicketSkeleton />
@@ -47,6 +47,9 @@ export function BookingTicket({
       </div>
     )
   }
+
+  // What the renter is told depends on how the venue takes bookings.
+  if (!venue && !venueError) return <TicketSkeleton />
 
   const ticketState = getTicketState(booking, venue, paymentWait)
   const openPayment = () => setPaymentModalOpen(true)

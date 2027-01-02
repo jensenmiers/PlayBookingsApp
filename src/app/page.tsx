@@ -135,7 +135,7 @@ const FAQ_ITEMS = [
   {
     question: 'How do I book a court?',
     answer:
-      'Browse available courts on the search page, pick a time that works for you, and book it in a couple of taps. Most facilities support instant booking — no phone calls or waiting required.',
+      'Browse open times on the search page and pick one that works for you. Each court page says whether you can book it right away or need to send a request.',
   },
   {
     question: 'How far in advance can I reserve?',

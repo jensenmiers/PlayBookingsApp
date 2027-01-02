@@ -15,6 +15,8 @@ import {
   CopyRequestLink,
   RequestDetailsFields,
   RequestFormError,
+  RequestInsuranceNote,
+  RequestIntro,
   RequestPriceSummary,
   RequestSuccess,
   RequestTimeFields,
@@ -81,9 +83,7 @@ export function RequestToBookPanel({
     <div className="p-xl">
       <div className="min-w-0 space-y-s">
         <p className="break-words font-serif text-2xl text-secondary-50">Request your preferred time</p>
-        <p className="text-sm text-secondary-50/60">
-          You won&apos;t be charged. The venue confirms by email, usually within 24 hours.
-        </p>
+        <RequestIntro />
       </div>
 
       <div className="mt-l min-w-0 space-y-l">
@@ -123,6 +123,7 @@ export function RequestToBookPanel({
               <div className="space-y-l px-xl pb-xl pt-l">
                 <RequestDetailsFields form={form} />
                 <RequestPriceSummary form={form} hourlyRate={venue.hourly_rate} />
+                <RequestInsuranceNote venue={venue} />
                 <RequestFormError message={form.error} />
                 <Button type="button" className="w-full" onClick={handleSend} disabled={form.sending}>
                   {form.sending ? 'Sending...' : 'Send request'}

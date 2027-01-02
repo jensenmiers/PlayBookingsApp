@@ -5,6 +5,9 @@ import Link from 'next/link'
 import { format } from 'date-fns'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { REQUEST_REPLY_PROMISE } from '@/lib/requestReplyCopy'
+import { getVenueEssentials } from '@/lib/venueEssentials'
+import type { Venue } from '@/types'
 import { formatTime, parseLocalDate } from '@/utils/dateHelpers'
 import { minutesToTime } from '@/utils/slotSplitting'
 import {
@@ -325,6 +328,26 @@ export function RequestDetailsFields({ form }: { form: RequestToBookForm }) {
   )
 }
 
+export function RequestIntro() {
+  return (
+    <p className="text-sm text-secondary-50/60">
+      This is a request, not a booking, and you won&apos;t be charged. {REQUEST_REPLY_PROMISE}
+    </p>
+  )
+}
+
+/** How to meet the venue's insurance requirement. Guidance only: nothing to upload or tick. */
+export function RequestInsuranceNote({ venue }: { venue: Venue }) {
+  const essentials = getVenueEssentials(venue)
+  if (!venue.insurance_required || !essentials) return null
+
+  return (
+    <div className="space-y-s text-sm text-secondary-50/60">
+      {essentials.insurance.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+    </div>
+  )
+}
+
 export function RequestFormError({ message }: { message: string | null }) {
   if (!message) return null
   return (
@@ -339,7 +362,7 @@ export function RequestSuccess({ form }: { form: RequestToBookForm }) {
     <div>
       <p className="font-serif text-2xl text-secondary-50">Request sent. You&apos;re not booked yet.</p>
       <p className="mt-s text-sm text-secondary-50/70">
-        We&apos;ll email you within 24 hours once the venue confirms.
+        {REQUEST_REPLY_PROMISE}
       </p>
       <div className="mt-l rounded-xl border border-secondary-50/10 bg-secondary-900/40 p-l">
         <dl className="space-y-s text-sm">

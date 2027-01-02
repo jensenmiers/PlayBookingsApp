@@ -26,8 +26,26 @@ describe('getTicketState for request-to-book venues', () => {
     const state = getTicketState(booking(), requestVenue)
 
     expect(state.statusLabel).toBe('Request sent')
-    expect(state.statusDescription).toBe("We'll email you within 24 hours once the venue confirms")
+    expect(state.statusDescription).toBe("You're not booked yet. We'll email you an answer within 24 hours.")
     expect(state.canPay).toBe(false)
+  })
+
+  it('never says insurance holds up a request, since nothing is paid or uploaded in the app', () => {
+    const uninsured = { insurance_required: true, insurance_approved: false }
+
+    const pending = getTicketState(booking(uninsured), requestVenue)
+    expect(pending.insuranceGated).toBe(false)
+    expect(pending.primaryAction).toBeNull()
+
+    const expired = getTicketState(booking({ ...uninsured, date: '2020-01-02' }), requestVenue)
+    expect(expired.statusLabel).toBe('Expired')
+  })
+
+  it('still holds payment for insurance at venues that take payment', () => {
+    const state = getTicketState(booking({ insurance_required: true, insurance_approved: false }), instantVenue)
+
+    expect(state.insuranceGated).toBe(true)
+    expect(state.statusDescription).toBe('Insurance verification required before payment')
   })
 
   it('explains a cancelled request may have been declined', () => {

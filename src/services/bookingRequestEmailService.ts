@@ -4,6 +4,7 @@ import {
   formatBookingTimeRange,
 } from '@/emails/booking-confirmation-email'
 import { formatCurrency } from '@/utils/currency'
+import { REQUEST_REPLY_PROMISE, REQUEST_REPLY_TIME } from '@/lib/requestReplyCopy'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { calculateDuration } from '@/utils/dateHelpers'
 import {
@@ -180,7 +181,7 @@ export class BookingRequestEmailService {
         'NEW COURT REQUEST: ACTION NEEDED',
         '',
         `${who} wants to book ${record.venueName}.`,
-        "They are not booked yet. They've been told they'll hear back within 24 hours.",
+        `They are not booked yet. They've been told they'll get an answer by email ${REQUEST_REPLY_TIME}.`,
         '',
         ...forwardBlockLines(record),
         '',
@@ -220,7 +221,7 @@ export class BookingRequestEmailService {
       `Hi${record.renterName ? ` ${record.renterName}` : ''},`,
       '',
       "We got your request. You're not booked yet.",
-      "We'll check with the venue and email you within 24 hours.",
+      REQUEST_REPLY_PROMISE,
       '',
       ...summaryLines(record),
       '',

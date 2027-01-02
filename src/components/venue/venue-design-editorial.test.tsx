@@ -1053,6 +1053,57 @@ describe('VenueDesignEditorial availability calendar', () => {
     expect(screen.getByText('Certificate of insurance required before confirmation')).toBeInTheDocument()
   })
 
+  describe('First Presbyterian page', () => {
+    const church = createMockVenue({
+      id: '4dcff5d1-df04-4081-97dd-2aad958c0c40',
+      name: 'First Presbyterian Church of Hollywood',
+      address: '1760 N Gower St',
+      city: 'Hollywood',
+      zip_code: '90028',
+      hourly_rate: 100,
+      booking_mode: 'request_to_book',
+      insurance_required: true,
+    })
+    const renderChurch = () => render(
+      <VenueDesignEditorial
+        venue={church}
+        venueAdminConfig={{ min_advance_booking_days: 1, min_advance_lead_time_hours: 0 }}
+        faqStyle="accordion"
+      />
+    )
+
+    it('says the address, entrance, parking, rate and notice once each', () => {
+      renderChurch()
+
+      expect(screen.getAllByText(/1760 N Gower St/)).toHaveLength(1)
+      expect(screen.getByRole('button', { name: /1760 N Gower St.* in Google Maps/ })).toBeInTheDocument()
+      expect(screen.getAllByText(/Enter from Carlos Ave \(5951 Carlos Ave\)\./)).toHaveLength(1)
+      expect(screen.getAllByText(/Ample on-site parking\./)).toHaveLength(1)
+      expect(screen.getAllByText(/\$100\/hr/)).toHaveLength(1)
+      expect(screen.getAllByText(/Request at least 1 day ahead/)).toHaveLength(1)
+      expect(screen.getByRole('heading', { name: 'Map' })).toBeInTheDocument()
+    })
+
+    it('says it is a request and when the answer comes', () => {
+      renderChurch()
+
+      expect(screen.getByText(
+        "This is a request, not a booking, and you won't be charged. We'll check with the venue and email you an answer within 24 hours."
+      )).toBeInTheDocument()
+    })
+
+    it('mentions insurance only in the phone panel, just before sending', () => {
+      renderChurch()
+      expect(screen.queryByText(/insur/i)).not.toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Request a time' }))
+
+      const panel = within(screen.getByRole('dialog'))
+      expect(panel.getByText(/asks to be listed as an additional insured on your policy\.$/)).toBeInTheDocument()
+      expect(panel.getByText(/^If you need coverage for one day, ask an insurance provider/)).toBeInTheDocument()
+    })
+  })
+
   it('communicates minimum request lead time instead of max advance booking in planning facts', () => {
     mockUseVenueAvailabilityRange.mockReturnValue({
       data: [],

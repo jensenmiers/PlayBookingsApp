@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import HomePage from '../page'
 import type { Venue } from '@/types'
 import type { MapVenue } from '@/lib/venueDiscovery'
@@ -145,6 +145,19 @@ describe('HomePage', () => {
       screen.getByRole('heading', { name: /find a court\. book it\. play\./i, level: 1 })
     ).toBeInTheDocument()
     expect(screen.queryByText('Go play.')).not.toBeInTheDocument()
+  })
+
+  it('does not promise instant booking in the FAQ', () => {
+    render(<HomePage />)
+
+    fireEvent.click(screen.getByText('How do I book a court?'))
+
+    expect(
+      screen.getByText(
+        'Browse open times on the search page and pick one that works for you. Each court page says whether you can book it right away or need to send a request.'
+      )
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/most facilities support instant booking/i)).not.toBeInTheDocument()
   })
 
   it('preserves mobile and downstream sections while adopting the /4 desktop hero treatment', () => {

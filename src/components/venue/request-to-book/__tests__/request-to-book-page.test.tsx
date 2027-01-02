@@ -30,6 +30,11 @@ jest.mock('posthog-js/react', () => ({
   usePostHog: () => ({ capture: jest.fn() }),
 }))
 
+const INSURANCE_REQUIREMENT =
+  "To meet the venue's insurance requirement, First Presbyterian Church of Hollywood asks to be listed as an additional insured on your policy."
+const SINGLE_EVENT_OPTION =
+  'If you need coverage for one day, ask an insurance provider whether a single-event policy can cover your activity and list the church as an additional insured.'
+
 const venue = {
   id: 'venue-1',
   name: 'First Presbyterian Church of Hollywood',
@@ -71,6 +76,56 @@ describe('RequestToBookPage (desktop)', () => {
       'href',
       '/venue/first-presbyterian-church-of-hollywood'
     )
+  })
+
+  it('says it is a request and when the answer comes, before and after sending', async () => {
+    render(
+      <RequestToBookPage
+        venue={venue}
+        venueSlug="church"
+        initial={{ date: '2026-11-28', startTime: '08:00', endTime: '09:00' }}
+      />
+    )
+
+    expect(screen.getByText(
+      "This is a request, not a booking, and you won't be charged. We'll check with the venue and email you an answer within 24 hours."
+    )).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('What are you planning?'), { target: { value: 'Pickup run' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send request' }))
+    await act(async () => {})
+
+    expect(screen.getByText("Request sent. You're not booked yet.")).toBeInTheDocument()
+    expect(screen.getByText(
+      "We'll check with the venue and email you an answer within 24 hours."
+    )).toBeInTheDocument()
+  })
+
+  describe('insurance', () => {
+    const church = { ...venue, id: '4dcff5d1-df04-4081-97dd-2aad958c0c40' } as Venue
+
+    it('says how to meet the church requirement once, with nothing to upload or tick', () => {
+      render(<RequestToBookPage venue={church} venueSlug="church" />)
+
+      expect(screen.getByText(INSURANCE_REQUIREMENT)).toBeInTheDocument()
+      expect(screen.getByText(SINGLE_EVENT_OPTION).parentElement?.nextElementSibling).toBe(
+        screen.getByRole('button', { name: 'Send request' })
+      )
+      expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+      expect(document.querySelector('input[type="file"]')).toBeNull()
+    })
+
+    it('says nothing when the church stops requiring insurance', () => {
+      render(<RequestToBookPage venue={{ ...church, insurance_required: false }} venueSlug="church" />)
+
+      expect(screen.queryByText(/insur/i)).not.toBeInTheDocument()
+    })
+
+    it('says nothing for a venue that has not confirmed its requirement', () => {
+      render(<RequestToBookPage venue={venue} venueSlug="church" />)
+
+      expect(screen.queryByText(/insur/i)).not.toBeInTheDocument()
+    })
   })
 
   const everyDay = Array.from({ length: 7 }, (_, day) => ({
