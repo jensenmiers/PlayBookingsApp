@@ -8,20 +8,29 @@ interface VenueGallerySectionProps {
   photos: string[]
   venueName: string
   style: 'strip' | 'mosaic' | 'tour'
+  heading?: string
+  borderless?: boolean
   onPhotoTap: (index: number) => void
 }
 
-export function VenueGallerySection({ photos, venueName, style, onPhotoTap }: VenueGallerySectionProps) {
+export function VenueGallerySection({
+  photos,
+  venueName,
+  style,
+  heading = 'Take the Tour',
+  borderless = false,
+  onPhotoTap,
+}: VenueGallerySectionProps) {
   if (photos.length === 0) return null
 
   return (
     <section>
       <h2 className="font-serif text-xl text-secondary-50 mb-m">
-        Take the Tour
+        {heading}
       </h2>
 
       {style === 'strip' && (
-        <StripGallery photos={photos} venueName={venueName} onPhotoTap={onPhotoTap} />
+        <StripGallery photos={photos} venueName={venueName} borderless={borderless} onPhotoTap={onPhotoTap} />
       )}
       {style === 'mosaic' && (
         <MosaicGallery photos={photos} venueName={venueName} onPhotoTap={onPhotoTap} />
@@ -33,7 +42,7 @@ export function VenueGallerySection({ photos, venueName, style, onPhotoTap }: Ve
   )
 }
 
-function StripGallery({ photos, venueName, onPhotoTap }: Omit<VenueGallerySectionProps, 'style'>) {
+function StripGallery({ photos, venueName, borderless = false, onPhotoTap }: Omit<VenueGallerySectionProps, 'style' | 'heading'>) {
   const maxVisible = 6
   const visiblePhotos = photos.slice(0, maxVisible)
   const remainingCount = photos.length - maxVisible
@@ -63,7 +72,7 @@ function StripGallery({ photos, venueName, onPhotoTap }: Omit<VenueGallerySectio
       {remainingCount > 0 && (
         <button
           onClick={() => onPhotoTap(maxVisible)}
-          className="flex-shrink-0 w-24 h-24 rounded-xl bg-secondary-800/60 border border-secondary-50/10 flex flex-col items-center justify-center gap-xs hover:bg-secondary-800 transition-colors"
+          className={`flex-shrink-0 w-24 h-24 rounded-xl bg-secondary-800/60 ${borderless ? '' : 'border border-secondary-50/10 '}flex flex-col items-center justify-center gap-xs hover:bg-secondary-800 transition-colors`}
         >
           <FontAwesomeIcon icon={faImages} className="text-secondary-50/50" />
           <span className="text-secondary-50/60 text-xs font-medium">

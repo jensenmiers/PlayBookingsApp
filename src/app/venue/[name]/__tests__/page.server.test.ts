@@ -384,6 +384,23 @@ describe('VenuePage', () => {
       expect(mockGetRequestSchedule).not.toHaveBeenCalled()
     })
 
+    it('turns off the generic FAQ on First Presbyterian while keeping it on other venues', async () => {
+      const fpchVenue = {
+        ...requestVenue,
+        id: '4dcff5d1-df04-4081-97dd-2aad958c0c40',
+        name: 'First Presbyterian Church of Hollywood',
+      }
+      mockFindVenueBySlug.mockResolvedValue(fpchVenue)
+      mockGetRequestSchedule.mockResolvedValue(schedule)
+
+      const fpchResult = await VenuePage({ params: Promise.resolve({ name: 'first-presbyterian-church-of-hollywood' }) })
+      expect(findVenueDesignEditorial(fpchResult).props.faqStyle).toBe('none')
+
+      mockFindVenueBySlug.mockResolvedValue(venueRecord)
+      const otherResult = await VenuePage({ params: Promise.resolve({ name: 'test-basketball-court' }) })
+      expect(findVenueDesignEditorial(otherResult).props.faqStyle).toBe('accordion')
+    })
+
     it('gives a shared link the windows and the time it names', async () => {
       mockFindVenueBySlug.mockResolvedValue(requestVenue)
       mockGetRequestSchedule.mockResolvedValue(schedule)

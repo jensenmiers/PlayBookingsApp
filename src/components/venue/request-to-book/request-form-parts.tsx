@@ -56,21 +56,32 @@ function getTimeProblemMessage(form: RequestToBookForm): string | null {
 }
 
 /** Date on its own row; start and end side by side on one row, at every width. */
-export function RequestTimeFields({ form }: { form: RequestToBookForm }) {
+export function RequestTimeFields({
+  form,
+  showHintWindows = true,
+  borderless = true,
+}: {
+  form: RequestToBookForm
+  showHintWindows?: boolean
+  borderless?: boolean
+}) {
   const timeProblem = getTimeProblemMessage(form)
 
   return (
-    <div className="min-w-0 space-y-m">
+    <div className="min-w-0 space-y-l">
       {form.openWindows.length > 0 ? (
-        <div className="space-y-xs">
+        <div className="space-y-s">
           <p className={labelClassName}>Open times</p>
-          <div className="flex flex-wrap gap-xs">
+          <div className="flex flex-wrap gap-s">
             {form.openWindows.map((window) => (
               <button
                 key={`${window.date}-${window.open}-${window.close}`}
                 type="button"
                 onClick={() => form.applyWindow(window)}
-                className="min-h-11 rounded-full border border-secondary-50/15 px-m py-xxs text-sm text-secondary-50/80 transition-colors hover:border-primary-400/50 hover:text-secondary-50"
+                className={borderless
+                  ? 'min-h-11 rounded-lg bg-secondary-800 px-m py-s text-left text-sm text-secondary-50/90 transition-colors hover:bg-secondary-700 hover:text-secondary-50'
+                  : 'min-h-11 rounded-full border border-secondary-50/15 px-m py-xxs text-sm text-secondary-50/80 transition-colors hover:border-primary-400/50 hover:text-secondary-50'
+                }
               >
                 {format(parseLocalDate(window.date), 'EEE, MMM d')} · {formatTime(minutesToTime(window.open))}–{formatTime(minutesToTime(window.close))}
               </button>
@@ -79,7 +90,7 @@ export function RequestTimeFields({ form }: { form: RequestToBookForm }) {
         </div>
       ) : null}
 
-      {form.hintWindows.length > 0 ? (
+      {showHintWindows && form.hintWindows.length > 0 ? (
         <div className="space-y-xs">
           <p className={labelClassName}>Usually open</p>
           <div className="flex flex-wrap gap-xs">
@@ -253,14 +264,14 @@ export function RequestPriceSummary({ form, hourlyRate }: { form: RequestToBookF
   }
 
   return (
-    <div className="rounded-xl border border-secondary-50/10 bg-secondary-900/40 p-l text-sm">
+    <div className="space-y-xs pt-s text-sm">
       <div className="flex items-center justify-between gap-l">
         <span className="text-secondary-50/60">
           {formatCurrency(hourlyRate)} × {form.hours} {form.hours === 1 ? 'hour' : 'hours'}
         </span>
         <span className="font-semibold text-secondary-50">{formatCurrency(form.estimatedTotal)}</span>
       </div>
-      <p className="mt-xs text-xs text-secondary-50/50">
+      <p className="text-xs text-secondary-50/50">
         Estimate only. The venue confirms the final price. No payment now.
       </p>
     </div>
@@ -298,14 +309,14 @@ export function RequestDetailsFields({ form }: { form: RequestToBookForm }) {
       </div>
 
       <div className="space-y-xs">
-        <label htmlFor="request-notes" className={labelClassName}>Message to host (optional)</label>
+        <label htmlFor="request-notes" className={labelClassName}>Note for the venue (optional)</label>
         <textarea
           id="request-notes"
           rows={3}
           value={form.notes}
           onChange={(event) => form.setNotes(event.target.value)}
           className={textareaClassName}
-          placeholder="Introduce yourself and tell us what you're planning."
+          placeholder="Group size, equipment, or anything the venue should know."
         />
       </div>
 
@@ -351,7 +362,7 @@ export function RequestInsuranceNote({ venue }: { venue: Venue }) {
 export function RequestFormError({ message }: { message: string | null }) {
   if (!message) return null
   return (
-    <p className="rounded-xl border border-destructive/50 bg-destructive/10 p-m text-sm text-destructive">
+    <p role="alert" className="text-sm text-destructive">
       {message}
     </p>
   )
@@ -364,15 +375,13 @@ export function RequestSuccess({ form }: { form: RequestToBookForm }) {
       <p className="mt-s text-sm text-secondary-50/70">
         {REQUEST_REPLY_PROMISE}
       </p>
-      <div className="mt-l rounded-xl border border-secondary-50/10 bg-secondary-900/40 p-l">
-        <dl className="space-y-s text-sm">
-          <SummaryRow label="Date" value={formatRequestDate(form.date)} />
-          <SummaryRow label="Time" value={`${formatTime(form.startTime)} – ${formatTime(form.endTime)}`} />
-          <SummaryRow label="Planning" value={form.activity} />
-          <SummaryRow label="Estimated total" value={formatCurrency(form.estimatedTotal)} />
-        </dl>
-      </div>
-      <Button asChild variant="outline" className="mt-l w-full">
+      <dl className="mt-xl space-y-m text-sm">
+        <SummaryRow label="Date" value={formatRequestDate(form.date)} />
+        <SummaryRow label="Time" value={`${formatTime(form.startTime)} – ${formatTime(form.endTime)}`} />
+        <SummaryRow label="Planning" value={form.activity} />
+        <SummaryRow label="Estimated total" value={formatCurrency(form.estimatedTotal)} />
+      </dl>
+      <Button asChild variant="secondary" className="mt-xl w-full">
         <Link href="/my-bookings">View my requests</Link>
       </Button>
     </div>

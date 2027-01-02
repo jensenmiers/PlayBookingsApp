@@ -14,6 +14,7 @@ import {
 import { AvailabilityService, type UnifiedAvailableSlot } from '@/services/availabilityService'
 import { getRequestSchedule, type RequestSchedule } from '@/services/requestWindowService'
 import { resolveVenueBookingMode } from '@/lib/booking-mode'
+import { getVenueEssentials } from '@/lib/venueEssentials'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
 import type { Venue } from '@/types'
@@ -164,7 +165,7 @@ export default async function VenuePage({ params }: PageProps) {
         initialAvailability={initialAvailabilityFallback ? undefined : initialAvailability}
         initialPublishedThrough={initialPublishedThrough}
         requestSchedule={requestSchedule}
-        faqStyle="accordion"
+        faqStyle={getVenueEssentials(venue as Venue) ? 'none' : 'accordion'}
         bottomGallery="strip"
       />
     </>

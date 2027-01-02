@@ -155,6 +155,7 @@ export function VenueDesignEditorial({
   const fullBookingModeDisplay = getBookingModeDisplay(venue, 'full')
   const planningFact = buildVenuePlanningFact({ bookingMode, policy: venueAdminConfig })
   const essentials = getVenueEssentials(venue)
+  const isCalmEditorial = Boolean(essentials)
   const venueQuickFacts = [
     {
       label: 'Rate',
@@ -227,7 +228,7 @@ export function VenueDesignEditorial({
         {/* Gradient Overlay */}
         <div className="absolute inset-0 bg-gradient-to-t from-secondary-900 via-secondary-900/60 to-transparent pointer-events-none" />
 
-        <div className="absolute bottom-3xl left-l right-l z-20 flex justify-end">
+        <div className={`absolute ${isCalmEditorial ? 'bottom-l' : 'bottom-3xl'} left-l right-l z-20 flex justify-end`}>
           <VenuePhotoPillButton
             photoCount={(venue.photos || []).length}
             onOpenGallery={() => setLightboxIndex(0)}
@@ -243,7 +244,7 @@ export function VenueDesignEditorial({
         </button>
 
         {/* Editorial Typography - extra bottom padding to clear Reserve card */}
-        <div className="absolute bottom-0 left-0 right-0 p-xl pb-5xl z-10 pointer-events-none">
+        <div className={`absolute bottom-0 left-0 right-0 ${isCalmEditorial ? 'px-l pb-3xl pt-xl' : 'p-xl pb-5xl'} z-10 pointer-events-none`}>
           <div className="max-w-2xl mx-auto">
             <h1 className="font-serif text-4xl sm:text-5xl text-secondary-50 leading-tight mb-s">
               {venue.name}
@@ -258,13 +259,24 @@ export function VenueDesignEditorial({
       {/* Content Container - constrained width for desktop */}
       <div className="max-w-6xl mx-auto">
         {/* Floating Booking Card */}
-        <div className="relative -mt-2xl z-20 mx-l md:mx-auto min-w-0 max-w-2xl">
+        <div className={isCalmEditorial
+          ? 'mx-auto min-w-0 max-w-2xl px-l pt-2xl'
+          : 'relative -mt-2xl z-20 mx-l md:mx-auto min-w-0 max-w-2xl'
+        }>
           <div
             data-testid="venue-booking-card"
-            className="bg-secondary-800/90 backdrop-blur-xl rounded-2xl border border-secondary-50/10 shadow-glass overflow-hidden"
+            className={isCalmEditorial
+              ? 'min-w-0'
+              : 'bg-secondary-800/90 backdrop-blur-xl rounded-2xl border border-secondary-50/10 shadow-glass overflow-hidden'
+            }
           >
             {isRequestToBook ? (
-              <RequestToBookPanel venue={venue} venueAdminConfig={venueAdminConfig} schedule={requestSchedule} />
+              <RequestToBookPanel
+                venue={venue}
+                venueAdminConfig={venueAdminConfig}
+                schedule={requestSchedule}
+                borderless={isCalmEditorial}
+              />
             ) : error ? (
               <div className="p-xl text-center text-muted-foreground">Availability could not be loaded</div>
             ) : loading ? (
@@ -345,7 +357,7 @@ export function VenueDesignEditorial({
         )}
 
         {/* Content Section */}
-        <div className="max-w-2xl mx-auto px-l py-2xl space-y-8">
+        <div className={isCalmEditorial ? 'max-w-2xl mx-auto px-l py-3xl space-y-3xl' : 'max-w-2xl mx-auto px-l py-2xl space-y-2xl'}>
           {/* Quick Facts */}
           <section>
             <h2 className="font-serif text-xl text-secondary-50 mb-m">Good to know</h2>
@@ -406,16 +418,22 @@ export function VenueDesignEditorial({
           {venue.amenities && venue.amenities.length > 0 && (
             <section>
               <h2 className="font-serif text-xl text-secondary-50 mb-m">Amenities</h2>
-              <div className="flex flex-wrap gap-s">
-                {venue.amenities.map((amenity, i) => (
-                  <span
-                    key={i}
-                    className="px-m py-s bg-secondary-50/5 text-secondary-50/70 text-sm rounded-full border border-secondary-50/5"
-                  >
-                    {amenity}
-                  </span>
-                ))}
-              </div>
+              {isCalmEditorial ? (
+                <p className="text-secondary-50/70 leading-relaxed">
+                  {venue.amenities.join(' · ')}
+                </p>
+              ) : (
+                <div className="flex flex-wrap gap-s">
+                  {venue.amenities.map((amenity, i) => (
+                    <span
+                      key={i}
+                      className="px-m py-s bg-secondary-50/5 text-secondary-50/70 text-sm rounded-full border border-secondary-50/5"
+                    >
+                      {amenity}
+                    </span>
+                  ))}
+                </div>
+              )}
             </section>
           )}
 
@@ -440,6 +458,8 @@ export function VenueDesignEditorial({
               photos={venue.photos}
               venueName={venue.name}
               style={bottomGallery}
+              heading={isCalmEditorial ? 'Photos' : undefined}
+              borderless={isCalmEditorial}
               onPhotoTap={(index) => setLightboxIndex(index)}
             />
           )}

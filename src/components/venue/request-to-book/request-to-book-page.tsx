@@ -3,6 +3,7 @@
 import Image from 'next/image'
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
+import { getVenueEssentials } from '@/lib/venueEssentials'
 import type { RequestSchedule } from '@/services/requestWindowService'
 import type { Venue } from '@/types'
 import {
@@ -37,6 +38,7 @@ export function RequestToBookPage({
 }) {
   const form = useRequestToBookForm({ venue, venueAdminConfig, schedule, initial })
   const photo = venue.photos?.[0]
+  const showHintWindows = getVenueEssentials(venue) === null
 
   return (
     <div className="mx-auto grid max-w-6xl gap-2xl px-l py-2xl md:grid-cols-[minmax(0,1fr)_22rem] md:px-xl">
@@ -44,15 +46,14 @@ export function RequestToBookPage({
         {form.submitted ? (
           <RequestSuccess form={form} />
         ) : (
-          <div className="space-y-xl">
+          <div className="space-y-2xl">
             <div className="space-y-xs">
               <h1 className="font-serif text-3xl text-secondary-50 sm:text-4xl">Request to book</h1>
               <RequestIntro />
             </div>
 
-            <section className="space-y-l">
-              <h2 className="text-lg font-semibold text-secondary-50">Your event</h2>
-              <RequestTimeFields form={form} />
+            <section className="space-y-xl">
+              <RequestTimeFields form={form} showHintWindows={showHintWindows} />
               <CopyRequestLink form={form} venuePath={`/venue/${venueSlug}`} />
               <RequestDetailsFields form={form} />
             </section>
@@ -66,10 +67,10 @@ export function RequestToBookPage({
         )}
       </div>
 
-      <aside className="min-w-0 space-y-m md:sticky md:top-l md:self-start">
+      <aside className="min-w-0 space-y-xl md:sticky md:top-l md:self-start">
         <Link
           href={`/venue/${venueSlug}`}
-          className="flex gap-m rounded-2xl border border-secondary-50/10 bg-secondary-800/80 p-m transition-colors hover:border-secondary-50/20"
+          className="flex items-center gap-m transition-opacity hover:opacity-90"
         >
           <div className="relative h-20 w-24 flex-shrink-0 overflow-hidden rounded-lg bg-secondary-700">
             {photo ? <Image src={photo} alt={venue.name} fill className="object-cover" sizes="96px" /> : null}
