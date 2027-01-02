@@ -31,7 +31,7 @@ function expectDraft() {
   expect(screen.getByLabelText('Start time')).toHaveValue(draft.startTime)
   expect(screen.getByLabelText('End time')).toHaveValue(draft.endTime)
   expect(screen.getByLabelText('What are you planning?')).toHaveValue(draft.activity)
-  expect(screen.getByLabelText('Message to host (optional)')).toHaveValue(draft.notes)
+  expect(screen.getByLabelText('Note for the venue (optional)')).toHaveValue(draft.notes)
   expect(document.querySelector('[aria-label="Length"] button[aria-pressed="true"]')).toHaveTextContent('2 hours')
   expect(sessionStorage.getItem('play-bookings-auth-resume')).toBeNull()
   expect(mockCreateBooking).not.toHaveBeenCalled()
@@ -157,8 +157,8 @@ it('still shows a working form when the browser blocks storage', () => {
   })
   try {
     render(<AuthModalProvider><RequestToBookPage venue={fpch} venueSlug="fpch" /></AuthModalProvider>)
-    fireEvent.change(screen.getByLabelText('Message to host (optional)'), { target: { value: 'Ten players' } })
-    expect(screen.getByLabelText('Message to host (optional)')).toHaveValue('Ten players')
+    fireEvent.change(screen.getByLabelText('Note for the venue (optional)'), { target: { value: 'Ten players' } })
+    expect(screen.getByLabelText('Note for the venue (optional)')).toHaveValue('Ten players')
   } finally {
     blocked.mockRestore()
   }
@@ -188,7 +188,7 @@ describe('with the synced schedule', () => {
     expect(screen.getByLabelText('Date')).toHaveValue('2026-12-30')
     expect(screen.getByLabelText('End time')).toHaveValue('19:00')
     expect(screen.getByLabelText('What are you planning?')).toHaveValue(draft.activity)
-    expect(screen.getByLabelText('Message to host (optional)')).toHaveValue(draft.notes)
+    expect(screen.getByLabelText('Note for the venue (optional)')).toHaveValue(draft.notes)
   })
 })
 

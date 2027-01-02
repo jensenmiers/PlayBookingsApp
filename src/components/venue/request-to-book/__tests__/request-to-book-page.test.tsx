@@ -128,6 +128,65 @@ describe('RequestToBookPage (desktop)', () => {
     })
   })
 
+  describe('calm strip-down', () => {
+    const church = { ...venue, id: '4dcff5d1-df04-4081-97dd-2aad958c0c40' } as Venue
+
+    it('drops generic headings and bordered boxes on the request page and success screen', async () => {
+      render(
+        <RequestToBookPage
+          venue={church}
+          venueSlug="first-presbyterian-church-of-hollywood"
+          schedule={{
+            windows: [{ date: '2026-11-28', start_time: '08:00:00', end_time: '13:00:00' }],
+            publishedThrough: '2026-11-28',
+          }}
+          initial={{ date: '2026-11-28', startTime: '09:00', endTime: '10:00' }}
+        />
+      )
+
+      expect(screen.queryByRole('heading', { name: 'Your event' })).not.toBeInTheDocument()
+      expect(screen.queryByLabelText('Message to host (optional)')).not.toBeInTheDocument()
+      expect(screen.getByLabelText('Note for the venue (optional)')).toBeInTheDocument()
+
+      const openWindowButton = screen.getByRole('button', { name: 'Sat, Nov 28 · 8:00 AM–1:00 PM' })
+      expect(openWindowButton).not.toHaveClass('border')
+
+      const venueLink = screen.getByRole('link', { name: /First Presbyterian Church of Hollywood/ })
+      expect(venueLink).not.toHaveClass('border')
+
+      const priceSummary = screen.getByText(/Estimate only\./).parentElement
+      expect(priceSummary).not.toHaveClass('border')
+
+      fireEvent.click(screen.getByRole('button', { name: 'Send request' }))
+      const errorAlert = screen.getByRole('alert')
+      expect(errorAlert).toHaveTextContent('Choose what you are planning')
+      expect(errorAlert).not.toHaveClass('border')
+
+      fireEvent.change(screen.getByLabelText('What are you planning?'), { target: { value: 'Pickup run' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Send request' }))
+      await screen.findByText("Request sent. You're not booked yet.")
+
+      const summaryList = screen.getByText('Estimated total').closest('dl')
+      expect(summaryList?.parentElement).not.toHaveClass('border')
+    })
+
+    it('hides stale usually-open hints on First Presbyterian even when no schedule is published', () => {
+      render(
+        <RequestToBookPage
+          venue={church}
+          venueSlug="first-presbyterian-church-of-hollywood"
+          venueAdminConfig={{
+            operating_hours: everyDay,
+            request_hint_windows: saturdayMorning,
+          }}
+          schedule={{ windows: [], publishedThrough: null }}
+        />
+      )
+
+      expect(screen.queryByText('Usually open')).not.toBeInTheDocument()
+    })
+  })
+
   const everyDay = Array.from({ length: 7 }, (_, day) => ({
     day_of_week: day,
     start_time: '07:00:00',
@@ -422,7 +481,7 @@ describe('RequestToBookPage (desktop)', () => {
 
       expect(screen.getByText("It's too late to request 7:00 PM. Choose a later time.")).toBeInTheDocument()
       expect(screen.getByLabelText('What are you planning?')).toHaveValue('Pickup run')
-      expect(screen.getByLabelText('Message to host (optional)')).toHaveValue('Ten players')
+      expect(screen.getByLabelText('Note for the venue (optional)')).toHaveValue('Ten players')
     })
 
     it('hides a shortcut when all eight upcoming Saturdays are blocked', () => {
@@ -486,12 +545,12 @@ describe('RequestToBookPage (desktop)', () => {
         .map((option) => option.value)
     const typeDetails = () => {
       fireEvent.change(screen.getByLabelText('What are you planning?'), { target: { value: 'Team practice' } })
-      fireEvent.change(screen.getByLabelText('Message to host (optional)'), { target: { value: 'Ten players' } })
+      fireEvent.change(screen.getByLabelText('Note for the venue (optional)'), { target: { value: 'Ten players' } })
       fireEvent.change(screen.getByLabelText('Phone'), { target: { value: '323-555-0199' } })
     }
     const expectDetailsKept = () => {
       expect(screen.getByLabelText('What are you planning?')).toHaveValue('Team practice')
-      expect(screen.getByLabelText('Message to host (optional)')).toHaveValue('Ten players')
+      expect(screen.getByLabelText('Note for the venue (optional)')).toHaveValue('Ten players')
       expect(screen.getByLabelText('Phone')).toHaveValue('323-555-0199')
     }
 
@@ -958,18 +1017,18 @@ describe('RequestToBookPage (desktop)', () => {
     const typeDetails = () => {
       type('What are you planning?', 'Other')
       type('Describe your plans', 'Volleyball practice')
-      type('Message to host (optional)', 'Ten players')
+      type('Note for the venue (optional)', 'Ten players')
       type('Phone', '323-555-0199')
     }
     const expectDetails = () => {
       expect(screen.getByLabelText('What are you planning?')).toHaveValue('Other')
       expect(screen.getByLabelText('Describe your plans')).toHaveValue('Volleyball practice')
-      expect(screen.getByLabelText('Message to host (optional)')).toHaveValue('Ten players')
+      expect(screen.getByLabelText('Note for the venue (optional)')).toHaveValue('Ten players')
       expect(screen.getByLabelText('Phone')).toHaveValue('323-555-0199')
     }
     const expectEmptyDetails = () => {
       expect(screen.getByLabelText('What are you planning?')).toHaveValue('')
-      expect(screen.getByLabelText('Message to host (optional)')).toHaveValue('')
+      expect(screen.getByLabelText('Note for the venue (optional)')).toHaveValue('')
       expect(screen.getByLabelText('Phone')).toHaveValue('323-555-0111')
     }
 
@@ -1057,7 +1116,7 @@ describe('RequestToBookPage (desktop)', () => {
         type: 'request-to-book', venueId: 'venue-1', date: '2026-11-28', startTime: '09:00', endTime: '11:00',
         activity: 'Team practice', notes: 'Ten players', phone: '323-555-0111',
       }))
-      type('Message to host (optional)', 'Twelve players')
+      type('Note for the venue (optional)', 'Twelve players')
 
       expect(window.sessionStorage.getItem(DRAFT_KEY)).toContain('Twelve players')
       expect(window.sessionStorage.getItem(DRAFT_KEY)).not.toContain('323-555-0111')

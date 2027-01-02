@@ -503,7 +503,7 @@ describe('VenueDesignEditorial availability calendar', () => {
 
   const fillDetails = (sheet: HTMLElement) => {
     fireEvent.change(within(sheet).getByLabelText('What are you planning?'), { target: { value: 'Team practice' } })
-    fireEvent.change(within(sheet).getByLabelText('Message to host (optional)'), {
+    fireEvent.change(within(sheet).getByLabelText('Note for the venue (optional)'), {
       target: { value: 'Youth basketball practice' },
     })
   }
@@ -642,7 +642,7 @@ describe('VenueDesignEditorial availability calendar', () => {
     const sheet = await openSheet()
     fireEvent.change(within(sheet).getByLabelText('What are you planning?'), { target: { value: 'Other' } })
     fireEvent.change(within(sheet).getByLabelText('Describe your plans'), { target: { value: 'Volleyball practice' } })
-    fireEvent.change(within(sheet).getByLabelText('Message to host (optional)'), { target: { value: 'Ten players' } })
+    fireEvent.change(within(sheet).getByLabelText('Note for the venue (optional)'), { target: { value: 'Ten players' } })
     fireEvent.change(within(sheet).getByLabelText('Phone'), { target: { value: '323-555-0100' } })
     page.unmount()
 
@@ -652,7 +652,7 @@ describe('VenueDesignEditorial availability calendar', () => {
     const reopened = await openSheet()
     expect(within(reopened).getByLabelText('What are you planning?')).toHaveValue('Other')
     expect(within(reopened).getByLabelText('Describe your plans')).toHaveValue('Volleyball practice')
-    expect(within(reopened).getByLabelText('Message to host (optional)')).toHaveValue('Ten players')
+    expect(within(reopened).getByLabelText('Note for the venue (optional)')).toHaveValue('Ten players')
     expect(within(reopened).getByLabelText('Phone')).toHaveValue('323-555-0100')
   })
 
@@ -757,7 +757,7 @@ describe('VenueDesignEditorial availability calendar', () => {
 
   it('uses 16px text in the message box, so iPhones do not zoom in on it', async () => {
     renderRequestVenue()
-    const message = within(await openSheet()).getByLabelText('Message to host (optional)')
+    const message = within(await openSheet()).getByLabelText('Note for the venue (optional)')
 
     expect(message).toHaveClass('text-base', 'md:text-sm')
     expect(message).not.toHaveClass('text-sm')
@@ -1057,18 +1057,27 @@ describe('VenueDesignEditorial availability calendar', () => {
     const church = createMockVenue({
       id: '4dcff5d1-df04-4081-97dd-2aad958c0c40',
       name: 'First Presbyterian Church of Hollywood',
+      description: 'Historic venue with ample parking.',
       address: '1760 N Gower St',
       city: 'Hollywood',
       zip_code: '90028',
       hourly_rate: 100,
       booking_mode: 'request_to_book',
       insurance_required: true,
+      venue_type: 'Church Gymnasium',
+      amenities: ['Indoor Court', 'Parking', 'Bench seating'],
+      photos: Array.from({ length: 7 }, (_, i) => `https://example.com/${i + 1}.jpg`),
     })
-    const renderChurch = () => render(
+    const renderChurch = (
+      requestSchedule: Parameters<typeof VenueDesignEditorial>[0]['requestSchedule'] = null,
+      policyOverrides: Partial<NonNullable<Parameters<typeof VenueDesignEditorial>[0]['venueAdminConfig']>> = {}
+    ) => render(
       <VenueDesignEditorial
         venue={church}
-        venueAdminConfig={{ min_advance_booking_days: 1, min_advance_lead_time_hours: 0 }}
-        faqStyle="accordion"
+        venueAdminConfig={{ min_advance_booking_days: 1, min_advance_lead_time_hours: 0, ...policyOverrides }}
+        requestSchedule={requestSchedule}
+        faqStyle="none"
+        bottomGallery="strip"
       />
     )
 
@@ -1081,6 +1090,7 @@ describe('VenueDesignEditorial availability calendar', () => {
       expect(screen.getAllByText(/Ample on-site parking\./)).toHaveLength(1)
       expect(screen.getAllByText(/\$100\/hr/)).toHaveLength(1)
       expect(screen.getAllByText(/Request at least 1 day ahead/)).toHaveLength(1)
+      expect(screen.getByText(/ample parking/i)).toBeInTheDocument()
       expect(screen.getByRole('heading', { name: 'Map' })).toBeInTheDocument()
     })
 
@@ -1101,6 +1111,79 @@ describe('VenueDesignEditorial availability calendar', () => {
       const panel = within(screen.getByRole('dialog'))
       expect(panel.getByText(/asks to be listed as an additional insured on your policy\.$/)).toBeInTheDocument()
       expect(panel.getByText(/^If you need coverage for one day, ask an insurance provider/)).toBeInTheDocument()
+      expect(panel.getByLabelText('Note for the venue (optional)')).toBeInTheDocument()
+      expect(panel.queryByLabelText('Message to host (optional)')).not.toBeInTheDocument()
+    })
+
+    it('strips borders, chips, generic FAQ, stale usually-open hints, and generic copy on FPCH', () => {
+      renderChurch(
+        { windows: [], publishedThrough: null },
+        { request_hint_windows: [{ day_of_week: 6, start_time: '08:00:00', end_time: '13:00:00' }] }
+      )
+
+      const bookingCard = screen.getByTestId('venue-booking-card')
+      expect(bookingCard).not.toHaveClass('border', 'backdrop-blur-xl', 'shadow-glass')
+
+      expect(screen.queryByRole('heading', { name: 'Frequently Asked Questions' })).not.toBeInTheDocument()
+      expect(screen.queryByText(/This venue is categorized as a/i)).not.toBeInTheDocument()
+      expect(screen.queryByText('Standard hourly rate')).not.toBeInTheDocument()
+      expect(screen.queryByRole('heading', { name: 'Take the Tour' })).not.toBeInTheDocument()
+      expect(screen.queryByText('Usually open')).not.toBeInTheDocument()
+
+      expect(screen.getByRole('heading', { name: 'Photos' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: '+1' })).not.toHaveClass('border')
+      expect(screen.getByText('Indoor Court · Parking · Bench seating')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Request a time' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Copy link' })).toBeInTheDocument()
+    })
+
+    it('keeps non-FPCH venues visually unchanged with glass card, quick facts, amenity pills, gallery title, and FAQ', () => {
+      mockUseVenueAvailabilityRange.mockReturnValue({
+        data: [],
+        loading: false,
+        error: null,
+      })
+
+      render(
+        <VenueDesignEditorial
+          venue={createMockVenue({
+            id: 'other-venue-1',
+            booking_mode: 'approval_slots',
+            amenities: ['Indoor Court', 'Parking'],
+            photos: Array.from({ length: 7 }, (_, i) => `https://example.com/${i + 1}.jpg`),
+            venue_type: 'Gymnasium',
+          })}
+          faqStyle="accordion"
+          bottomGallery="strip"
+        />
+      )
+
+      const bookingCard = screen.getByTestId('venue-booking-card')
+      expect(bookingCard).toHaveClass('border', 'backdrop-blur-xl', 'shadow-glass')
+      expect(screen.getByText('Standard hourly rate')).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: 'Take the Tour' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: '+1' })).toHaveClass('border')
+      expect(screen.getByRole('heading', { name: 'Frequently Asked Questions' })).toBeInTheDocument()
+      expect(screen.getByText('Indoor Court')).toHaveClass('rounded-full', 'border')
+    })
+
+    it('keeps bordered open-window buttons inside the glass card for non-FPCH request-to-book venues', () => {
+      render(
+        <VenueDesignEditorial
+          venue={createMockVenue({
+            id: 'other-request-venue',
+            booking_mode: 'request_to_book',
+            instant_booking: false,
+          })}
+          requestSchedule={{
+            windows: [{ date: '2026-02-24', start_time: '08:00:00', end_time: '17:00:00' }],
+            publishedThrough: '2026-02-24',
+          }}
+        />
+      )
+
+      expect(screen.getByTestId('venue-booking-card')).toHaveClass('border', 'backdrop-blur-xl')
+      expect(screen.getByRole('button', { name: 'Tue, Feb 24 · 8:00 AM–5:00 PM' })).toHaveClass('border')
     })
   })
 

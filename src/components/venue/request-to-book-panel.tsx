@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { formatTime } from '@/utils/dateHelpers'
+import { getVenueEssentials } from '@/lib/venueEssentials'
 import type { RequestSchedule } from '@/services/requestWindowService'
 import type { Venue } from '@/types'
 import {
@@ -43,15 +44,18 @@ export function RequestToBookPanel({
   venue,
   venueAdminConfig = null,
   schedule = null,
+  borderless = false,
 }: {
   venue: Venue
   venueAdminConfig?: RequestToBookPolicy | null
   schedule?: RequestSchedule | null
+  borderless?: boolean
 }) {
   const router = useRouter()
   const pathname = usePathname()
   const [sheetOpen, setSheetOpen] = useState(false)
   const sheetRef = useRef<HTMLDivElement>(null)
+  const showHintWindows = getVenueEssentials(venue) === null
 
   // A renter who signed in from the sheet comes back to it, filled in.
   const reopenSheetOnPhone = useCallback(() => {
@@ -80,14 +84,14 @@ export function RequestToBookPanel({
   }
 
   return (
-    <div className="p-xl">
+    <div className={borderless ? 'min-w-0' : 'p-xl'}>
       <div className="min-w-0 space-y-s">
         <p className="break-words font-serif text-2xl text-secondary-50">Request your preferred time</p>
         <RequestIntro />
       </div>
 
-      <div className="mt-l min-w-0 space-y-l">
-        <RequestTimeFields form={form} />
+      <div className={borderless ? 'mt-xl min-w-0 space-y-xl' : 'mt-l min-w-0 space-y-l'}>
+        <RequestTimeFields form={form} showHintWindows={showHintWindows} borderless={borderless} />
         <RequestPriceSummary form={form} hourlyRate={venue.hourly_rate} />
         {!sheetOpen ? <RequestFormError message={form.error} /> : null}
         <Button type="button" className="w-full" onClick={handleRequestTime}>
