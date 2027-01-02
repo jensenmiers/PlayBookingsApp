@@ -223,11 +223,13 @@ export class PaymentRepository {
     refundId: string,
     status: 'succeeded' | 'failed',
   ): Promise<CancellationRefundRecord | null> {
-    const refunds = createAdminClient().from('booking_cancellation_refunds')
-    const { error } = await refunds.update({ status }).eq('stripe_refund_id', refundId).eq('booking_id', bookingId)
+    // Start each query with from(): a reused one would carry the update's filters into the read.
+    const admin = createAdminClient()
+    const { error } = await admin.from('booking_cancellation_refunds')
+      .update({ status }).eq('stripe_refund_id', refundId).eq('booking_id', bookingId)
       .in('status', status === 'failed' ? ['pending', 'succeeded'] : ['pending'])
     if (error) throw new Error(`Failed to update cancellation refund: ${error.message}`)
-    const result = await refunds.select('booking_id, status, failure_alerted_at')
+    const result = await admin.from('booking_cancellation_refunds').select('booking_id, status, failure_alerted_at')
       .eq('stripe_refund_id', refundId).eq('booking_id', bookingId).maybeSingle()
     if (result.error) throw new Error(`Failed to load cancellation refund: ${result.error.message}`)
     return result.data
