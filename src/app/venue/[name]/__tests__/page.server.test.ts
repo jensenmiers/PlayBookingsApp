@@ -317,6 +317,26 @@ describe('VenuePage', () => {
     consoleErrorSpy.mockRestore()
   })
 
+  it('loads venue policy and initial slot availability in parallel during SSR', async () => {
+    let resolveConfig!: (value: unknown) => void
+    mockFindVenueBySlug.mockResolvedValue(venueRecord)
+    mockFindVenueAdminConfigByVenueId.mockReturnValue(
+      new Promise((resolve) => {
+        resolveConfig = resolve
+      })
+    )
+    mockGetAvailableSlots.mockResolvedValue([])
+
+    const pagePromise = VenuePage({ params: Promise.resolve({ name: 'test-basketball-court' }) })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(mockFindVenueAdminConfigByVenueId).toHaveBeenCalledWith(expect.anything(), '123')
+    expect(mockGetAvailableSlots).toHaveBeenCalledWith('123', expect.any(String), expect.any(String))
+
+    resolveConfig({ venue_id: '123', min_advance_booking_days: 0 })
+    await pagePromise
+  })
+
   describe('request-to-book venues', () => {
     const requestVenue = { ...venueRecord, instant_booking: false, booking_mode: 'request_to_book' }
     const schedule = {
@@ -333,6 +353,27 @@ describe('VenuePage', () => {
       expect(mockGetRequestSchedule).toHaveBeenCalledWith('123')
       expect(findVenueDesignEditorial(result).props.requestSchedule).toEqual(schedule)
       expect(mockGetAvailableSlots).not.toHaveBeenCalled()
+    })
+
+    it('loads venue policy and synced request windows in parallel during SSR', async () => {
+      let resolveConfig!: (value: unknown) => void
+      mockFindVenueBySlug.mockResolvedValue(requestVenue)
+      mockFindVenueAdminConfigByVenueId.mockReturnValue(
+        new Promise((resolve) => {
+          resolveConfig = resolve
+        })
+      )
+      mockGetRequestSchedule.mockResolvedValue(schedule)
+
+      const pagePromise = VenuePage({ params: Promise.resolve({ name: 'test-basketball-court' }) })
+      await new Promise((resolve) => setTimeout(resolve, 0))
+
+      expect(mockFindVenueAdminConfigByVenueId).toHaveBeenCalledWith(expect.anything(), '123')
+      expect(mockGetRequestSchedule).toHaveBeenCalledWith('123')
+
+      resolveConfig({ venue_id: '123', min_advance_booking_days: 1 })
+      const result = await pagePromise
+      expect(findVenueDesignEditorial(result).props.requestSchedule).toEqual(schedule)
     })
 
     it('does not load request windows for other venues', async () => {

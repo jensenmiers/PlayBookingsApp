@@ -12,7 +12,7 @@ import {
   venueToSeoMetadata,
 } from '@/lib/venueSeo'
 import { AvailabilityService, type UnifiedAvailableSlot } from '@/services/availabilityService'
-import { getRequestSchedule } from '@/services/requestWindowService'
+import { getRequestSchedule, type RequestSchedule } from '@/services/requestWindowService'
 import { resolveVenueBookingMode } from '@/lib/booking-mode'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
@@ -91,39 +91,54 @@ export default async function VenuePage({ params }: PageProps) {
   const dateFrom = todayStr
   const dateTo = addDaysToDateString(todayStr, INITIAL_AVAILABILITY_DAYS - 1)
   const isRequestToBook = resolveVenueBookingMode(venue as Venue) === 'request_to_book'
-  const venueAdminConfig = await findVenueAdminConfigByVenueId(supabase, venue.id)
-
-  const availabilityService = new AvailabilityService({
-    getClient: async () => supabase,
-    onTiming: (timing) => {
-      logPerformance('venue-page-initial-availability', timing)
-    },
-  })
 
   const availabilityStartTime = startMeasurement()
   let initialAvailability: UnifiedAvailableSlot[] = []
   let initialPublishedThrough: string | null = null
   let initialAvailabilityFallback = false
+  let requestSchedule: RequestSchedule | null = null
 
-  if (!isRequestToBook) {
-    try {
-      ;[initialAvailability, initialPublishedThrough] = await Promise.all([
-        availabilityService.getAvailableSlots(venue.id, dateFrom, dateTo),
-        availabilityService.getPublishedThrough(venue.id),
-      ])
-    } catch (error) {
-      initialAvailabilityFallback = true
-      console.error('Failed to load initial venue availability during SSR:', {
-        slug,
-        venueId: venue.id,
-        dateFrom,
-        dateTo,
-        error,
-      })
-    }
+  const venueAdminConfigPromise = findVenueAdminConfigByVenueId(supabase, venue.id)
+  let venueAdminConfig: Awaited<typeof venueAdminConfigPromise>
+
+  if (isRequestToBook) {
+    ;[venueAdminConfig, requestSchedule] = await Promise.all([
+      venueAdminConfigPromise,
+      getRequestSchedule(venue.id),
+    ])
+  } else {
+    const availabilityService = new AvailabilityService({
+      getClient: async () => supabase,
+      onTiming: (timing) => {
+        logPerformance('venue-page-initial-availability', timing)
+      },
+    })
+
+    const availabilityPromise = Promise.all([
+      availabilityService.getAvailableSlots(venue.id, dateFrom, dateTo),
+      availabilityService.getPublishedThrough(venue.id),
+    ]).then(
+      ([slots, publishedThrough]) => {
+        initialAvailability = slots
+        initialPublishedThrough = publishedThrough
+      },
+      (error) => {
+        initialAvailabilityFallback = true
+        console.error('Failed to load initial venue availability during SSR:', {
+          slug,
+          venueId: venue.id,
+          dateFrom,
+          dateTo,
+          error,
+        })
+      }
+    )
+
+    ;[venueAdminConfig] = await Promise.all([
+      venueAdminConfigPromise,
+      availabilityPromise,
+    ])
   }
-
-  const requestSchedule = isRequestToBook ? await getRequestSchedule(venue.id) : null
 
   const availabilityMs = measureDurationMs(availabilityStartTime)
 
